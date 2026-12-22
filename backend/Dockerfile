@@ -1,11 +1,11 @@
-# Build from the repository root: docker build -f backend/Dockerfile .
+# Build from this folder (Railway: set Root Directory to "backend"): docker build -t civic-backend .
 FROM python:3.14-slim
 WORKDIR /app
-COPY backend/requirements.txt .
+COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY backend/alembic.ini .
-COPY backend/migrations migrations
-COPY backend/app app
+COPY alembic.ini .
+COPY migrations migrations
+COPY app app
 RUN useradd --no-create-home appuser
 USER appuser
 EXPOSE 8000
