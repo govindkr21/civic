@@ -23,6 +23,9 @@ async def lifespan(app: FastAPI):
 _prod = settings.is_production
 _docs = {"docs_url": None, "redoc_url": None, "openapi_url": None} if _prod else {}
 _origins = [o for o in settings.cors_origins if not (_prod and o == "*")]
+if settings.site_origin.rstrip("/") not in _origins:
+    _origins.append(settings.site_origin.rstrip("/"))
+print("CORS allowed origins:", _origins, flush=True)
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan, **_docs)
 app.add_middleware(BodyLimit, max_bytes=13 * 1024 * 1024)

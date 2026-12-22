@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     grievance_officer_name: str = ""  # required by the IT Rules, 2021
     grievance_officer_email: str = ""
     play_store_url: str = ""
+    # The public website (delete-account page) is always allowed to call the API, whatever CORS_ORIGINS says.
+    site_origin: str = "https://civic-web-page.vercel.app"
     cors_origins: Annotated[list[str], NoDecode] = ["*"]
 
     @field_validator("cors_origins", mode="before")

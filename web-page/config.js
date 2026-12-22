@@ -3,10 +3,10 @@
 window.CV_CONFIG = {
   apiBase: "https://civic-production-ae046a05.up.railway.app",   // your Railway backend, no trailing slash
   supabaseUrl: "https://rezfpvoevfyeoenxgotz.supabase.co",        // https://<project>.supabase.co  (used for "delete with Google")
-  publisherName: "",
-  publisherAddress: "",
-  supportEmail: "",
-  grievanceOfficerName: "",
-  grievanceOfficerEmail: "",
+  publisherName: "Vijendra Pratap",
+  publisherAddress: "Lucknow, Uttar Pradesh, India",
+  supportEmail: "civicvigilance96@gmail.com",
+  grievanceOfficerName: "Vijendra Pratap",
+  grievanceOfficerEmail: "civicvigilance96@gmail.com",
   playStoreUrl: ""
 };
