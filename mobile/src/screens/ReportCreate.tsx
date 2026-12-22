@@ -1,0 +1,266 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
+import { api, uploadImage } from '../api';
+import { useNav } from '../nav';
+import { connectXAccount } from '../x';
+import { c } from '../theme';
+
+type Loc = { lat: number; lon: number; acc: number | null; label: string; place: any };
+type Photo = { uri: string; capturedAt: Date; loc: Loc | null };
+type Dest = 'cv' | 'cv_x' | 'x';
+
+const DESTS: { key: Dest; title: string; sub: string }[] = [
+  { key: 'cv', title: 'Civic Vigilance', sub: 'Shown to people nearby on the Civic Vigilance feed' },
+  { key: 'cv_x', title: 'Civic Vigilance + X (Twitter)', sub: 'Feed, and also posted from your own X account' },
+  { key: 'x', title: 'X (Twitter) only', sub: 'Posted from your own X account, not on the feed' },
+];
+
+export default function ReportCreate() {
+  const { tab } = useNav();
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [loc, setLoc] = useState<Loc | null>(null);
+  const [locError, setLocError] = useState('');
+  const [caption, setCaption] = useState('');
+  const [tags, setTags] = useState<{ authorities: any[]; hashtags: string[] }>({ authorities: [], hashtags: [] });
+  const [reportId, setReportId] = useState<string | null>(null);
+  const [aiDone, setAiDone] = useState(false);
+  const [aiNote, setAiNote] = useState('');
+  const [generating, setGenerating] = useState(false);
+  const [posting, setPosting] = useState(false);
+  const [identity, setIdentity] = useState<'anonymous' | 'public'>('anonymous');
+  const [dest, setDest] = useState<Dest>('cv');
+  const idem = useRef(`${Date.now()}-${Math.random().toString(36).slice(2)}`).current;
+  const locRef = useRef<Loc | null>(null);
+  const started = useRef(false);
+
+  // ---- live location (kept fresh while this screen is open) ----
+  const applyPosition = useCallback(async (pos: Location.LocationObject) => {
+    const base = { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy ?? null };
+    let place: any = null, label = `${base.lat.toFixed(5)}, ${base.lon.toFixed(5)}`;
+    const l0 = { ...base, label, place };
+    locRef.current = l0; setLoc(l0); setLocError('');   // coordinates are usable immediately
+    try {
+      const [g] = await Location.reverseGeocodeAsync({ latitude: base.lat, longitude: base.lon });
+      if (g) {
+        place = { name: g.name, street: g.street, city: g.city || g.subregion, district: g.district || g.subregion, region: g.region };
+        label = [g.name || g.street, g.district, g.city || g.subregion, g.region].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(', ') || label;
+        const l = { ...base, label, place }; locRef.current = l; setLoc(l);
+      }
+    } catch { /* address lookup is optional */ }
+  }, []);
+
+  const subRef = useRef<Location.LocationSubscription | null>(null);
+  const startLocation = useCallback(async () => {
+    setLocError('');
+    const p = await Location.requestForegroundPermissionsAsync();
+    if (p.status !== 'granted') { setLocError('Location permission is off. Allow location for Expo Go in Settings, then tap Retry.'); return false; }
+    if (!(await Location.hasServicesEnabledAsync())) { setLocError('Phone location (GPS) is turned off. Turn it on in the quick settings, then tap Retry.'); return false; }
+    const last = await Location.getLastKnownPositionAsync();      // instant, works indoors
+    if (last) applyPosition(last);
+    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).then(applyPosition).catch(() => {
+      if (!locRef.current) setLocError('Could not get your location. Move near a window or turn on Wi-Fi, then tap Retry.');
+    });
+    subRef.current?.remove();
+    subRef.current = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, distanceInterval: 10, timeInterval: 5000 }, applyPosition);
+    return true;
+  }, [applyPosition]);
+  useEffect(() => () => { subRef.current?.remove(); }, []);
+
+  // ---- camera opens straight away ----
+  const takePhoto = useCallback(async (first = false) => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) { Alert.alert('Camera permission needed', 'Allow camera access to capture evidence.'); if (first) tab('home'); return; }
+    const res = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.8 });
+    if (res.canceled) { if (first) tab('home'); return; }
+    setPhotos((p) => [...p, { uri: res.assets[0].uri, capturedAt: new Date(), loc: locRef.current }].slice(0, 5));
+  }, [tab]);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    (async () => { await startLocation(); await takePhoto(true); })();
+  }, [takePhoto, startLocation]);
+
+  async function fromGallery() {
+    const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, exif: true });
+    if (res.canceled) return;
+    const a = res.assets[0];
+    const raw = (a.exif as any)?.DateTimeOriginal || (a.exif as any)?.DateTime;
+    const m = raw ? String(raw).match(/(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/) : null;
+    if (!m) return Alert.alert('Timestamp unavailable', 'This photo has no capture time, so it cannot be used. Please take a photo with the camera.');
+    const t = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+    if (Date.now() - t.getTime() > 2 * 24 * 3600 * 1000) return Alert.alert('Photo too old', 'Evidence must be from the last 2 days.');
+    setPhotos((p) => [...p, { uri: a.uri, capturedAt: t, loc: locRef.current }].slice(0, 5));
+  }
+
+  // ---- create the report (once) so AI can work on it ----
+  async function ensureReport(): Promise<string> {
+    if (reportId) return reportId;
+    const here = photos[0].loc || locRef.current;
+    if (!here) throw new Error(locError || 'Waiting for your location. Please wait a few seconds and try again.');
+    const media = [];
+    for (const p of photos) media.push({ ...(await uploadImage(p.uri)), type: 'image' });
+    const res = await api('/reports', {
+      method: 'POST', headers: { 'Idempotency-Key': idem },
+      body: JSON.stringify({
+        description: caption.trim() || null, category: null, identity_mode: 'anonymous', place: here.place,
+        location: { latitude: here.lat, longitude: here.lon, accuracy_meters: here.acc },
+        captured_at: photos[0].capturedAt.toISOString(), media,
+      }),
+    });
+    setReportId(res.report_id);
+    return res.report_id;
+  }
+
+  async function waitForAi(id: string, maxSeconds: number) {
+    const end = Date.now() + maxSeconds * 1000;
+    while (Date.now() < end) {
+      const r = await api(`/reports/${id}/ai-result`);
+      if (r.ai_status === 'done' || r.ai_status === 'failed') return r;
+      await new Promise((ok) => setTimeout(ok, 2500));
+    }
+    return null;
+  }
+
+  async function generate() {
+    setGenerating(true); setAiNote('');
+    try {
+      const id = await ensureReport();
+      const r = await waitForAi(id, 60);
+      if (!r) { setAiNote('The AI is taking longer than usual. You can write your own caption and post.'); return; }
+      setAiDone(true);
+      if (r.caption) setCaption(r.caption);
+      setTags({ authorities: r.authorities || [], hashtags: (r.result?.analysis?.suggested_tags || []).slice(0, 4) });
+      if (r.result?.provider === 'none') setAiNote('AI is not configured, so your own text is used and a moderator reviews it before it goes public.');
+      else if (!r.authorities?.length) setAiNote('No verified authority was found for this area yet, so nobody was tagged.');
+    } catch (e: any) { Alert.alert('Could not generate', e.message); }
+    finally { setGenerating(false); }
+  }
+
+  async function post() {
+    if (!photos.length) return;
+    setPosting(true);
+    try {
+      const wantsX = dest !== 'cv';
+      const ident = wantsX ? 'public' : identity;
+      if (wantsX) {
+        const accounts = await api('/social/accounts');
+        if (!accounts.some((x: any) => x.provider === 'x') && !(await connectXAccount())) throw new Error('Connect your X account to post on X.');
+      }
+      const id = await ensureReport();
+      if (!aiDone) await waitForAi(id, 45);
+      const body = { identity_mode: ident, civic_feed: dest !== 'x', personal_x: wantsX, official_x_requested: false, caption: caption.trim() || null };
+      const r = await api(`/reports/${id}/publishing-preferences`, { method: 'POST', body: JSON.stringify(body) });
+      const held = r.status === 'flagged_for_review';
+      Alert.alert(
+        held ? 'Submitted for review' : 'Posted!',
+        (held ? 'A moderator will review it before it appears on the feed.\n\n' : 'Your report is live.\n\n') +
+          'Want Civic Vigilance to review this and post it from its own official X account too?',
+        [
+          { text: 'Leave as it is', style: 'cancel', onPress: () => tab('mine') },
+          { text: 'Request official post', onPress: async () => {
+            try { await api(`/reports/${id}/publishing-preferences`, { method: 'POST', body: JSON.stringify({ ...body, official_x_requested: true }) });
+              Alert.alert('Requested', 'Civic Vigilance will review it. You can follow the status in My Reports.'); }
+            catch (e: any) { Alert.alert('Could not request', e.message); }
+            tab('mine'); } },
+        ],
+      );
+    } catch (e: any) { Alert.alert('Could not post', e.message); }
+    finally { setPosting(false); }
+  }
+
+  const locked = !!reportId;
+  return (
+    <View style={{ flex: 1, backgroundColor: '#fff' }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', padding: 14, paddingTop: 36, borderBottomWidth: 1, borderBottomColor: c.line }}>
+        <Pressable onPress={() => tab('home')} hitSlop={12}><Ionicons name="close" size={26} color={c.text} /></Pressable>
+        <Text style={{ fontSize: 18, fontWeight: '700', marginLeft: 12 }}>New report</Text>
+      </View>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+        {/* photos with live location stamped on each */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+          {photos.map((p, i) => (
+            <View key={i} style={{ marginRight: 10 }}>
+              <Image source={{ uri: p.uri }} style={{ width: 250, height: 250, borderRadius: 14 }} />
+              <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.55)', padding: 8, borderBottomLeftRadius: 14, borderBottomRightRadius: 14 }}>
+                <Text style={{ color: '#fff', fontSize: 11, fontWeight: '700' }} numberOfLines={2}>📍 {p.loc?.label ?? 'Location pending…'}</Text>
+                <Text style={{ color: '#ddd', fontSize: 10 }}>{p.capturedAt.toLocaleString()}</Text>
+              </View>
+              {!locked && <Pressable onPress={() => setPhotos((x) => x.filter((_, k) => k !== i))} style={{ position: 'absolute', top: 8, right: 8, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 14, padding: 4 }}>
+                <Ionicons name="close" size={18} color="#fff" /></Pressable>}
+            </View>
+          ))}
+        </ScrollView>
+        {!locked && photos.length < 5 && (
+          <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
+            <Pressable onPress={() => takePhoto()} style={btn}><Ionicons name="camera-outline" size={18} color={c.green} /><Text style={btnTxt}>Take another picture</Text></Pressable>
+            <Pressable onPress={fromGallery} style={btn}><Ionicons name="images-outline" size={18} color={c.green} /><Text style={btnTxt}>Add from gallery</Text></Pressable>
+          </View>
+        )}
+        {locked && <Text style={{ color: c.muted, fontSize: 12, marginTop: 8 }}>Photos are locked once the AI starts working on the report.</Text>}
+
+        {/* live location card */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: locError ? c.redSoft : c.greenSoft, borderRadius: 12, padding: 12, marginTop: 14 }}>
+          <Ionicons name="location" size={22} color={locError ? c.red : c.green} />
+          <View style={{ flex: 1, marginLeft: 10 }}>
+            <Text style={{ fontWeight: '700', color: locError ? c.red : c.green }}>{locError ? 'Location unavailable' : '● Live location'}</Text>
+            <Text style={{ color: c.text }}>{locError || loc?.label || 'Finding your location…'}</Text>
+            {!!locError && <Text onPress={startLocation} style={{ color: c.green, fontWeight: '800', marginTop: 6 }}>Retry location</Text>}
+            {loc && !locError && <Text style={{ color: c.muted, fontSize: 12 }}>{loc.lat.toFixed(5)}, {loc.lon.toFixed(5)}{loc.acc != null ? ` · ±${Math.round(loc.acc)} m` : ''}</Text>}
+          </View>
+        </View>
+
+        {/* caption + tags */}
+        <Text style={lbl}>Caption</Text>
+        <TextInput value={caption} onChangeText={setCaption} multiline maxLength={280} placeholder="Describe the problem, or let AI write it"
+          style={{ borderWidth: 1, borderColor: c.line, borderRadius: 12, padding: 12, minHeight: 90, textAlignVertical: 'top' }} />
+        <Pressable onPress={generate} disabled={generating || !photos.length} style={[gen, (generating || !photos.length) && { opacity: 0.5 }]}>
+          {generating ? <ActivityIndicator color="#fff" /> : <Ionicons name="sparkles" size={18} color="#fff" />}
+          <Text style={{ color: '#fff', fontWeight: '700', marginLeft: 8 }}>{generating ? 'Generating from photo & location…' : aiDone ? 'Regenerate caption & tags' : 'Generate caption & tag authorities'}</Text>
+        </Pressable>
+        {!!aiNote && <Text style={{ color: c.amber, marginTop: 8 }}>{aiNote}</Text>}
+        {tags.authorities.length > 0 && (
+          <View style={{ marginTop: 10 }}>
+            <Text style={{ fontWeight: '700', marginBottom: 6 }}>Will tag responsible authorities</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {tags.authorities.map((a, i) => <Text key={i} style={chip}>@{String(a.handle).replace('@', '')} · {a.department || a.name}</Text>)}
+            </View>
+          </View>
+        )}
+        {tags.hashtags.length > 0 && <Text style={{ color: c.muted, marginTop: 8 }}>{tags.hashtags.map((t) => `#${t.replace(/^#/, '')}`).join('  ')}</Text>}
+
+        {/* identity + destination */}
+        <Text style={lbl}>Post as</Text>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {(['anonymous', 'public'] as const).map((m) => {
+            const on = (dest !== 'cv' ? 'public' : identity) === m;
+            return <Pressable key={m} onPress={() => dest === 'cv' && setIdentity(m)} style={[pick, on && pickOn, dest !== 'cv' && m === 'anonymous' && { opacity: 0.4 }]}>
+              <Text style={{ fontWeight: '700', color: on ? c.green : c.text }}>{m === 'anonymous' ? 'Anonymous' : 'My name'}</Text>
+              <Text style={{ color: c.muted, fontSize: 12 }}>{m === 'anonymous' ? 'Random alias' : 'Shows your name'}</Text></Pressable>;
+          })}
+        </View>
+        {dest !== 'cv' && <Text style={{ color: c.muted, fontSize: 12, marginTop: 6 }}>Posting from your own X account always shows your public name.</Text>}
+
+        <Text style={lbl}>Where do you want to post?</Text>
+        {DESTS.map((d) => (
+          <Pressable key={d.key} onPress={() => setDest(d.key)} style={[pick, { marginBottom: 8 }, dest === d.key && pickOn]}>
+            <Text style={{ fontWeight: '700', color: dest === d.key ? c.green : c.text }}>{d.title}</Text>
+            <Text style={{ color: c.muted, fontSize: 12 }}>{d.sub}</Text>
+          </Pressable>
+        ))}
+        <Pressable onPress={post} disabled={posting || !photos.length} style={[gen, { marginTop: 14, backgroundColor: c.green }, (posting || !photos.length) && { opacity: 0.5 }]}>
+          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{posting ? 'Posting…' : 'Post'}</Text>
+        </Pressable>
+      </ScrollView>
+    </View>
+  );
+}
+const btn = { flex: 1, flexDirection: 'row' as const, gap: 6, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: c.green, alignItems: 'center' as const, justifyContent: 'center' as const };
+const btnTxt = { color: c.green, fontWeight: '700' as const, fontSize: 13 };
+const lbl = { fontWeight: '700' as const, color: c.text, marginTop: 18, marginBottom: 8, fontSize: 15 };
+const gen = { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: '#1D7A5C', padding: 14, borderRadius: 26, marginTop: 10 };
+const pick = { flex: 1, borderWidth: 1.5, borderColor: c.line, borderRadius: 12, padding: 12 };
+const pickOn = { borderColor: c.green, backgroundColor: c.greenSoft };
+const chip = { backgroundColor: c.greenSoft, color: c.green, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, fontSize: 12, fontWeight: '600' as const, overflow: 'hidden' as const };

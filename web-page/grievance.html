@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Grievance Redressal · Civic Vigilance</title>
+<meta name="description" content="Contact the Civic Vigilance grievance officer and file a complaint.">
+<meta name="theme-color" content="#87CEEB">
+<link rel="icon" href="assets/favicon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main" class="wrap">
+<article class="doc">
+<h1>Grievance Redressal</h1>
+<p>Under the Information Technology (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021, any user or affected person can complain about content or our service. It is free and you do not need an account.</p>
+<div class="card"><h3>Grievance Officer</h3>
+<p><span data-cfg="grievanceOfficerName"></span><br><a data-cfg="grievanceOfficerEmail"></a><br><span data-cfg="publisherName"></span>, <span data-cfg="publisherAddress"></span></p></div>
+<h2>Our timelines</h2>
+<table>
+<tr><th>Complaint</th><th>Action</th></tr>
+<tr><td>Any grievance</td><td>Acknowledged within 24 hours, resolved within 7 days</td></tr>
+<tr><td>Request to remove prohibited content</td><td>Acted on within 36 hours</td></tr>
+<tr><td>Content showing your private parts, nudity or a sexual act, or impersonating you (including morphed images)</td><td>Removed or disabled within 2 hours</td></tr>
+<tr><td>Lawful order of a court or authorised government agency</td><td>Within 3 hours</td></tr>
+</table>
+<h2>File a complaint</h2>
+<form id="grievance-form">
+<label>Your name<input type="text" name="name" required maxlength="80" autocomplete="name"></label>
+<label>Type of complaint<select name="type" required>
+<option>Nudity, sexual content or impersonation (urgent)</option><option>Child safety (urgent)</option><option>Abuse, harassment or hate</option>
+<option>False or misleading report</option><option>My privacy or personal data</option><option>Copyright or trademark</option><option>Account or moderation appeal</option><option>Other</option></select></label>
+<label>Report number or link (if any)<input type="text" name="ref" maxlength="200"></label>
+<label>What happened?<textarea name="details" rows="5" required maxlength="1500"></textarea></label>
+<button class="btn">Write email to the Grievance Officer</button>
+</form>
+<p id="grievance-msg" role="status"></p>
+<h2>Not satisfied?</h2><p>You may appeal to the Grievance Appellate Committee at <a href="https://gac.gov.in" rel="noopener">gac.gov.in</a> within 30 days of our decision. Cyber crime can be reported at <a href="https://cybercrime.gov.in" rel="noopener">cybercrime.gov.in</a> or by calling <b>1930</b>.</p>
+</article>
+</main>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

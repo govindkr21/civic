@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+.env
+node_modules/
+.expo/
+dist/
+
+*.log
+.git-expo-template-backup/
+.claude/
+*.key
+*.jks
+*.pem

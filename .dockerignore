@@ -1,0 +1,11 @@
+# Keep secrets and local files out of the image build context (build from this folder).
+**/.env
+**/.venv
+**/node_modules
+**/__pycache__
+**/*.log
+.git
+mobile
+admin-dashboard
+docs
+web-page/play-store

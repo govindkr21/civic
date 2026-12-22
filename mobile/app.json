@@ -1,0 +1,63 @@
+{
+  "expo": {
+    "name": "Civic Vigilance",
+    "slug": "civic-vigilance",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.civicvigilance.app",
+      "config": {
+        "usesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#87CEEB",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.civicvigilance.app"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-web-browser",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#87CEEB",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Civic Vigilance uses your location to tag reports and show issues near you."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Civic Vigilance uses the camera to photograph the issue you report.",
+          "photosPermission": "Civic Vigilance needs your photos to attach evidence to a report.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/android-icon-monochrome.png",
+          "color": "#87CEEB"
+        }
+      ]
+    ],
+    "scheme": "civicvigilance"
+  }
+}

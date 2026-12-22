@@ -1,0 +1,92 @@
+import json
+import secrets
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, Field
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+
+from app.core import crypto
+from app.core.config import settings
+from app.core.db import get_db
+from app.core.permissions import require_role
+from app.core.security import CurrentUser, get_current_user
+from app.social import x_provider
+
+router = APIRouter(prefix="/social", tags=["social"])
+
+
+@router.get("/x/connect")
+def connect(official: bool = False, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    if not x_provider.configured():
+        raise HTTPException(503, "X integration is not configured on the server")
+    if not settings.token_encryption_key:
+        raise HTTPException(503, "Token encryption key is not configured")
+    if official:
+        require_role("admin")(user, db)
+    verifier, challenge = x_provider.new_pkce()
+    state = ("o." if official else "u.") + secrets.token_urlsafe(32)
+    db.execute(text("delete from oauth_states where created_at < now() - interval '15 minutes'"))
+    db.execute(text("insert into oauth_states (state, user_id, code_verifier) values (:s,:u,:v)"),
+               {"s": state, "u": user.id, "v": verifier})
+    db.commit()
+    return {"url": x_provider.authorize_url(state, challenge)}
+
+
+@router.get("/x/callback", include_in_schema=False)
+def callback(code: str = Query(""), state: str = Query(""), error: str | None = None, db: Session = Depends(get_db)):
+    row = db.execute(text("delete from oauth_states where state = :s and created_at > now() - interval '15 minutes' returning user_id, code_verifier"),
+                     {"s": state}).mappings().first()
+    db.commit()
+    if error or not row:
+        return RedirectResponse(f"{settings.app_deep_link}x-error")
+    try:
+        tok = x_provider.exchange_code(code, row["code_verifier"])
+        me = x_provider.whoami(tok["access_token"])
+    except Exception:
+        return RedirectResponse(f"{settings.app_deep_link}x-error")
+    account = {"u": str(row["user_id"]), "x": me["id"], "h": me.get("username"), "a": tok["access_token"],
+               "r": tok.get("refresh_token"), "e": tok["expires_at"].isoformat()}
+    if state.startswith("o."):  # only an admin can start this flow
+        _save_account(db, "x_official", account)
+        return RedirectResponse(f"{settings.app_deep_link}x-connected")
+    # Personal accounts are NOT saved here: whoever opened the link could be someone other than the person who
+    # started the flow. The app must send this encrypted claim back with its own login to finish.
+    return RedirectResponse(f"{settings.app_deep_link}x-connected?claim={crypto.encrypt(json.dumps(account))}")
+
+
+def _save_account(db: Session, provider: str, a: dict) -> None:
+    db.execute(text("""insert into social_accounts (user_id, provider, external_user_id, handle, access_token_enc, refresh_token_enc, expires_at)
+        values (:u,:p,:x,:h,:a,:r,:e) on conflict (user_id, provider) do update set external_user_id=:x, handle=:h,
+          access_token_enc=:a, refresh_token_enc=:r, expires_at=:e"""),
+        {**a, "p": provider, "a": crypto.encrypt(a["a"]), "r": crypto.encrypt(a["r"]) if a["r"] else None})
+    db.commit()
+
+
+class Claim(BaseModel):
+    claim: str = Field(max_length=8000)
+
+
+@router.post("/x/confirm", status_code=204)
+def confirm(body: Claim, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    try:
+        account = json.loads(crypto.decrypt(body.claim, max_age=600))
+    except Exception:
+        raise HTTPException(400, "This X connection link has expired. Please try connecting again.")
+    if account["u"] != user.id:
+        raise HTTPException(403, "This X connection was started by a different account")
+    _save_account(db, "x", account)
+
+
+@router.get("/accounts")
+def accounts(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    # Never returns tokens.
+    return list(db.execute(text("select id, provider, handle, created_at from social_accounts where user_id = :u"), {"u": user.id}).mappings().all())
+
+
+@router.delete("/accounts/{account_id}", status_code=204)
+def disconnect(account_id: UUID, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    db.execute(text("delete from social_accounts where id = :i and user_id = :u"), {"i": account_id, "u": user.id})
+    db.commit()

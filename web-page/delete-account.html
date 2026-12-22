@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Delete your account · Civic Vigilance</title>
+<meta name="description" content="Permanently delete your Civic Vigilance account and data.">
+<meta name="theme-color" content="#87CEEB">
+<link rel="icon" href="assets/favicon.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<main id="main" class="wrap">
+<article class="doc">
+<h1>Delete your account</h1>
+<p>This applies to the <b>Civic Vigilance</b> app, published by <span data-cfg="publisherName"></span>.</p>
+<table>
+<tr><th>Deleted now</th><td>Your profile, login, reports, comments, photos, saved items, notification token and X connection.</td></tr>
+<tr><th>Kept for 180 days</th><td>Name, username, email, sign-up and deletion dates, as the Indian IT Rules require. Then erased.</td></tr>
+<tr><th>Kept</th><td>Records of moderation decisions, without your name.</td></tr>
+<tr><th>Not affected</th><td>Posts already made on X. Delete those on X.</td></tr>
+</table>
+<p><b>In the app:</b> Profile → Delete Account. <b>Or delete it here:</b></p>
+<p class="warn">Deletion is permanent and cannot be undone.</p>
+<div id="delete-area">
+<form id="delete-form" method="post" action="#">
+<label>Username or email<input type="text" name="identifier" required minlength="3" maxlength="254" autocomplete="username" autocapitalize="none"></label>
+<label>Password<input type="password" name="password" required maxlength="72" autocomplete="current-password"></label>
+<label class="check"><input type="checkbox" required> I understand this cannot be undone.</label>
+<button class="btn danger">Delete my account</button>
+</form>
+<div id="google-box" hidden><p>Signed up with Google?</p><button type="button" id="google-btn" class="btn ghost">Continue with Google to delete</button></div>
+<div id="google-confirm" hidden><p>Signed in as <b id="google-email"></b>.</p><button type="button" class="btn danger">Permanently delete this account</button></div>
+<p id="delete-msg" role="alert"></p>
+</div>
+<noscript><p>Enable JavaScript to use this form, or email us.</p></noscript>
+<h2>Need help, or want only some data deleted?</h2><p>You can delete single reports in the app. For anything else, or if you forgot your password, email <a data-cfg="supportEmail"></a> from your account’s email address.</p>
+</article>
+</main>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
