@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1065996462616",
+    "project_id": "civic-vigilance-3160e",
+    "storage_bucket": "civic-vigilance-3160e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1065996462616:android:b9b020f84e92e86aea716d",
+        "android_client_info": {
+          "package_name": "com.civicvigilance.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCfcoOMsmbDuOwwdH1HryikdkjQWL0Up-g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

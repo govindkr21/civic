@@ -20,7 +20,8 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.civicvigilance.app"
+      "package": "com.civicvigilance.app",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -58,6 +59,12 @@
         }
       ]
     ],
-    "scheme": "civicvigilance"
+    "scheme": "civicvigilance",
+    "extra": {
+      "eas": {
+        "projectId": "038e33d6-6a0c-4324-bcad-5854f9ace368"
+      }
+    },
+    "owner": "govindkr21"
   }
 }

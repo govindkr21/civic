@@ -8,6 +8,8 @@ module.exports = ({ config }) => {
   const mapsKey = process.env.GOOGLE_MAPS_API_KEY;
   return {
     ...config,
+    // Lets the app know whether this build has a Google Maps key; without one the Explore screen shows a list, not a map.
+    extra: { ...(config.extra || {}), hasMaps: !!mapsKey },
     plugins: [...config.plugins, ...(mapsKey ? [['react-native-maps', { androidGoogleMapsApiKey: mapsKey }]] : [])],
   };
 };
