@@ -3,6 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { c } from '../theme';
 import { api } from '../api';
 import { useNav } from '../nav';
+import { thumb } from '../location';
 
 export const SEV: Record<string, { label: string; fg: string; bg: string }> = {
   critical: { label: 'CRITICAL', fg: c.red, bg: c.redSoft },
@@ -38,7 +39,7 @@ export function FeedCard({ r }: { r: any }) {
       </View>
       {sev && <View style={[s.badge, { backgroundColor: sev.bg }]}><Text style={[s.badgeTxt, { color: sev.fg }]}>{sev.label}</Text></View>}
       <Text style={s.title}>{title}</Text>
-      {r.media_url && <Image source={{ uri: r.media_url }} style={s.img} />}
+      {r.media_url && <Image source={{ uri: thumb(r.media_url) }} style={s.img} />}
       {!!r.caption && <Text style={s.body}>{r.caption}</Text>}
       <View style={[s.badge, { backgroundColor: c.blueSoft }]}><Text style={[s.badgeTxt, { color: c.muted }]}>{STATUS_LABEL[r.status] || r.status}</Text></View>
       <View style={s.actions}>

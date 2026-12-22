@@ -146,7 +146,7 @@ def list_reports(limit_: int = Query(20, alias="limit", ge=1, le=50), before: da
 
 @router.get("/nearby")
 def nearby(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180),
-           radius_m: int = Query(5000, ge=100, le=50000), limit_: int = Query(50, alias="limit", ge=1, le=100),
+           radius_m: int = Query(5000, ge=100, le=50000), limit_: int = Query(30, alias="limit", ge=1, le=100),
            db: Session = Depends(get_db), user: CurrentUser = Depends(get_current_user)):
     return list(db.execute(text(f"""select {PUBLIC_COLS},
           ST_Distance(ST_SetSRID(ST_MakePoint(round(ST_X(r.location::geometry)::numeric, 3), round(ST_Y(r.location::geometry)::numeric, 3)),4326)::geography, ST_SetSRID(ST_MakePoint(:lon,:lat),4326)::geography) as distance_m
@@ -168,10 +168,32 @@ def map_markers(min_lat: float, min_lon: float, max_lat: float, max_lon: float, 
         order by r.created_at desc limit 300"""), {"x1": min_lon, "y1": min_lat, "x2": max_lon, "y2": max_lat, "u": user.id}).mappings().all())
 
 
+@router.get("/analytics")
+def analytics(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180),
+              radius_m: int = Query(50000, ge=1000, le=50000), db: Session = Depends(get_db),
+              user: CurrentUser = Depends(get_current_user)):
+    """Counts of public issues around a point, grouped red (critical/high), orange (medium) and green (low/unrated)."""
+    rows = db.execute(text(f"""select coalesce((select a.severity from ai_verification_results a where a.report_id = r.id
+              order by a.created_at desc limit 1), 'low') as sev, count(*) n
+        {FEED_FROM} where {FEED_WHERE} and {VIEWER_FILTER}
+          and ST_DWithin(r.location, ST_SetSRID(ST_MakePoint(:lon,:lat),4326)::geography, :rad) group by 1"""),
+        {"lat": lat, "lon": lon, "rad": radius_m, "u": user.id}).all()
+    n = {k: 0 for k in ("red", "orange", "green")}
+    for sev, c in rows:
+        n["red" if sev in ("critical", "high") else "orange" if sev == "medium" else "green"] += c
+    return {**n, "total": sum(n.values()), "radius_m": radius_m}
+
+
 @router.get("/mine")
 def my_reports(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     return list(db.execute(text(f"""select {PUBLIC_COLS}, r.identity_mode, r.ai_status,
-          (select string_agg(j.channel || ':' || j.status, ',') from social_publish_jobs j where j.report_id = r.id) as publishing
+          (select string_agg(j.channel || ':' || j.status, ',') from social_publish_jobs j where j.report_id = r.id) as publishing,
+          (select j.external_url from social_publish_jobs j where j.report_id = r.id and j.channel = 'personal_x' limit 1) as my_x_url,
+          (select j.status from social_publish_jobs j where j.report_id = r.id and j.channel = 'personal_x' limit 1) as my_x_status,
+          (select q.status from official_publish_requests q where q.report_id = r.id order by q.created_at desc limit 1) as official_status,
+          (select j.external_url from social_publish_jobs j where j.report_id = r.id and j.channel = 'official_x' limit 1) as official_url,
+          coalesce((select pp.official_x_requested from publishing_preferences pp where pp.report_id = r.id), false) as official_requested,
+          coalesce((select pp.civic_feed from publishing_preferences pp where pp.report_id = r.id), true) as civic_feed_pref
         from reports r join profiles p on p.id = r.user_id where r.user_id = :u order by r.created_at desc limit 100"""),
         {"u": user.id}).mappings().all())
 

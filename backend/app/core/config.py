@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     supabase_jwks_url: str = ""
     database_url: str = ""
     run_embedded_worker: bool = True
+    worker_threads: int = 4  # AI and publishing jobs processed at the same time
+    db_pool_size: int = 10
     public_base_url: str = "http://localhost:8000"
     app_deep_link: str = "civicvigilance://"
     token_encryption_key: str = ""

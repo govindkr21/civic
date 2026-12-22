@@ -52,7 +52,7 @@ def run_once() -> int:
 
 
 def loop(stop: threading.Event | None = None) -> None:
-    next_purge = 0.0
+    next_purge = time.time() + threading.get_ident() % 600  # spread the hourly clean-up across threads
     while not (stop and stop.is_set()):
         try:
             if time.time() >= next_purge:
@@ -60,7 +60,7 @@ def loop(stop: threading.Event | None = None) -> None:
                 with SessionLocal() as db:
                     account_service.purge_expired_registrations(db)
             if not run_once():
-                time.sleep(2)
+                time.sleep(1)
         except Exception:  # noqa: BLE001
             log.exception("dispatcher error")
             time.sleep(5)

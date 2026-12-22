@@ -56,8 +56,8 @@ function Shell() {
 
   useEffect(() => {
     api('/notifications').then((n: any[]) => setUnread(n.filter((x) => !x.read).length)).catch(() => {});
-    registerPush();
   }, [stack.length, tab]);
+  useEffect(() => { registerPush(); }, []);
 
   if (profile === undefined) return <ActivityIndicator style={{ marginTop: 80 }} />;
   if (profile && !profile.username) return <SetupProfile initialName={profile.display_name} onDone={loadProfile} />;

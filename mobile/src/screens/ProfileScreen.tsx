@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Alert, Linking, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
-import { api } from '../api';
+import { api, uploadImage } from '../api';
 import { supabase } from '../supabase';
 import { c } from '../theme';
 import { connectXAccount } from '../x';
@@ -29,6 +30,27 @@ export default function ProfileScreen() {
   const [count, setCount] = useState(0);
   const { go } = useNav();
   const [xAcct, setXAcct] = useState<any>(null);
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [saving, setSaving] = useState(false);
+  const startEdit = () => { setName(me?.display_name || ''); setPhone(me?.phone || ''); setEditing(true); };
+  async function saveProfile() {
+    const ph = phone.trim();
+    if (ph && !/^\+?[0-9 ()-]{6,20}$/.test(ph)) return Alert.alert('Phone number', 'Enter a valid phone number, for example +91 98765 43210.');
+    setSaving(true);
+    try { setMe(await api('/users/me', { method: 'PATCH', body: JSON.stringify({ display_name: name.trim() || undefined, phone: ph || undefined }) })); setEditing(false); }
+    catch (e: any) { Alert.alert('Could not save', e.message); } finally { setSaving(false); }
+  }
+  async function changePhoto() {
+    const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6, allowsEditing: true, aspect: [1, 1] });
+    if (r.canceled) return;
+    setSaving(true);
+    try {
+      const up = await uploadImage(r.assets[0].uri);
+      setMe(await api('/users/me', { method: 'PATCH', body: JSON.stringify({ avatar_url: up.url }) }));
+    } catch (e: any) { Alert.alert('Could not update the photo', e.message); } finally { setSaving(false); }
+  }
   async function setPref(key: 'notify_status' | 'notify_official', value: boolean) {
     setMe((m: any) => ({ ...m, [key]: value }));
     try { await api('/users/me', { method: 'PATCH', body: JSON.stringify({ [key]: value }) }); }
@@ -56,11 +78,41 @@ export default function ProfileScreen() {
   return (
     <ScrollView>
       <View style={{ margin: 16, padding: 16, borderWidth: 1, borderColor: c.line, borderRadius: 12 }}>
-        <Text style={{ fontSize: 18, fontWeight: '700', color: c.text }}>{me?.display_name || 'Anonymous Citizen'}</Text>
-        <Text style={{ color: c.muted, marginTop: 6, lineHeight: 20 }}>
-          Every anonymous report uses a fresh random alias (such as Citizen_4821) so your reports cannot be linked together or traced to your real name.
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <TouchableOpacity onPress={changePhoto} disabled={saving}>
+            {me?.avatar_url
+              ? <Image source={{ uri: me.avatar_url }} style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: c.line }} />
+              : <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: c.greenSoft, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="person" size={30} color={c.green} /></View>}
+            <View style={{ position: 'absolute', right: -2, bottom: -2, backgroundColor: c.green, borderRadius: 11, padding: 4 }}><Ionicons name="camera" size={12} color="#fff" /></View>
+          </TouchableOpacity>
+          <View style={{ flex: 1, marginLeft: 14 }}>
+            <Text style={{ fontSize: 18, fontWeight: '700', color: c.text }}>{me?.display_name || 'Anonymous Citizen'}</Text>
+            {!!me?.username && <Text style={{ color: c.muted }}>@{me.username}</Text>}
+          </View>
+          {saving ? <ActivityIndicator color={c.green} /> : !editing && <Text onPress={startEdit} style={{ color: c.green, fontWeight: '700' }}>Edit</Text>}
+        </View>
+        {editing ? (
+          <View style={{ marginTop: 14 }}>
+            <Text style={lab}>Name</Text>
+            <TextInput value={name} onChangeText={setName} maxLength={60} placeholder="Your name" style={inp} />
+            <Text style={lab}>Phone</Text>
+            <TextInput value={phone} onChangeText={setPhone} maxLength={20} keyboardType="phone-pad" placeholder="+91 98765 43210" style={inp} />
+            <Text style={lab}>Email</Text>
+            <Text style={{ color: c.muted, paddingVertical: 8 }}>{me?.email}</Text>
+            <View style={{ flexDirection: 'row', marginTop: 8 }}>
+              <TouchableOpacity onPress={saveProfile} disabled={saving} style={{ backgroundColor: c.green, borderRadius: 20, paddingHorizontal: 22, paddingVertical: 10, marginRight: 10 }}><Text style={{ color: '#fff', fontWeight: '700' }}>Save</Text></TouchableOpacity>
+              <TouchableOpacity onPress={() => setEditing(false)} style={{ paddingHorizontal: 16, paddingVertical: 10 }}><Text style={{ color: c.muted, fontWeight: '600' }}>Cancel</Text></TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+          <View style={{ marginTop: 12 }}>
+            <Text style={{ color: c.text }}>✉️  {me?.email}</Text>
+            <Text style={{ color: me?.phone ? c.text : c.muted, marginTop: 4 }}>📞  {me?.phone || 'Add your phone number'}</Text>
+          </View>
+        )}
+        <Text style={{ color: c.muted, marginTop: 12, lineHeight: 20, fontSize: 12 }}>
+          Every anonymous report uses a fresh random alias (such as Citizen_4821), so your reports cannot be linked together or traced to your real name.
         </Text>
-        <Text style={{ color: c.muted, marginTop: 8 }}>{me?.username ? `@${me.username}  ·  ` : ''}{me?.email}</Text>
       </View>
       <Row icon="document-text-outline" title="My Reports" sub="Track verification and department action" onPress={() => go('myReports')}
         right={<Text style={{ color: c.green, fontWeight: '700' }}>{count}</Text>} />
@@ -87,3 +139,6 @@ export default function ProfileScreen() {
     </ScrollView>
   );
 }
+
+const lab = { color: c.muted, fontSize: 12, fontWeight: '700', marginTop: 8, marginBottom: 4 } as const;
+const inp = { borderWidth: 1, borderColor: c.line, borderRadius: 10, padding: 10, fontSize: 15 } as const;

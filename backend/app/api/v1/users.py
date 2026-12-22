@@ -16,6 +16,7 @@ class ProfileUpdate(BaseModel):
     notify_status: bool | None = None
     notify_official: bool | None = None
     avatar_url: str | None = Field(default=None, max_length=500, pattern=r"^https://")
+    phone: str | None = Field(default=None, max_length=20, pattern=r"^\+?[0-9 ()-]{6,20}$")
 
 
 def _ensure_profile(db: Session, user: CurrentUser) -> dict:
@@ -25,7 +26,7 @@ def _ensure_profile(db: Session, user: CurrentUser) -> dict:
     )
     db.commit()
     row = db.execute(
-        text("select id, public_id, display_name, username, avatar_url, role, notify_status, notify_official, created_at from profiles where id = :i"),
+        text("select id, public_id, display_name, username, avatar_url, phone, role, notify_status, notify_official, created_at from profiles where id = :i"),
         {"i": user.id},
     ).mappings().one()
     return {**row, "email": user.email}
@@ -47,9 +48,9 @@ def update_me(body: ProfileUpdate, user: CurrentUser = Depends(get_current_user)
         if db.execute(text("select 1 from profiles where lower(username) = :u and id <> :i"), {"u": uname, "i": user.id}).scalar():
             raise HTTPException(409, "That username is taken. Try another.")
     db.execute(
-        text("update profiles set display_name = coalesce(:n, display_name), avatar_url = coalesce(:a, avatar_url), username = coalesce(:u, username), "
+        text("update profiles set display_name = coalesce(:n, display_name), avatar_url = coalesce(:a, avatar_url), phone = coalesce(:ph, phone), username = coalesce(:u, username), "
              "notify_status = coalesce(:ns, notify_status), notify_official = coalesce(:no, notify_official) where id = :i"),
-        {"n": body.display_name, "a": body.avatar_url, "u": uname, "ns": body.notify_status, "no": body.notify_official, "i": user.id},
+        {"n": body.display_name, "a": body.avatar_url, "ph": body.phone, "u": uname, "ns": body.notify_status, "no": body.notify_official, "i": user.id},
     )
     db.commit()
     return _ensure_profile(db, user)

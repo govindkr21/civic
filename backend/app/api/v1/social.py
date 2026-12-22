@@ -19,7 +19,7 @@ router = APIRouter(prefix="/social", tags=["social"])
 
 
 @router.get("/x/connect")
-def connect(official: bool = False, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+def connect(official: bool = False, return_to: str | None = Query(default=None, max_length=300), user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     if not x_provider.configured():
         raise HTTPException(503, "X integration is not configured on the server")
     if not settings.token_encryption_key:
@@ -28,6 +28,10 @@ def connect(official: bool = False, user: CurrentUser = Depends(get_current_user
         require_role("admin")(user, db)
     verifier, challenge = x_provider.new_pkce()
     state = ("o." if official else "u.") + secrets.token_urlsafe(32)
+    # The app says where to come back to: its own scheme, or Expo Go (exp://) while testing. Nothing else is accepted.
+    back = return_to if return_to and return_to.startswith(("civicvigilance://", "exp://", "exps://")) else None
+    if back:
+        verifier = verifier + "|" + back
     db.execute(text("delete from oauth_states where created_at < now() - interval '15 minutes'"))
     db.execute(text("insert into oauth_states (state, user_id, code_verifier) values (:s,:u,:v)"),
                {"s": state, "u": user.id, "v": verifier})
@@ -40,21 +44,24 @@ def callback(code: str = Query(""), state: str = Query(""), error: str | None = 
     row = db.execute(text("delete from oauth_states where state = :s and created_at > now() - interval '15 minutes' returning user_id, code_verifier"),
                      {"s": state}).mappings().first()
     db.commit()
+    verifier, _, back = (row["code_verifier"] if row else "").partition("|")
+    base = back or settings.app_deep_link
+    go = lambda path: RedirectResponse(f"{base}{'' if base.endswith('/') else '/'}{path}")  # noqa: E731
     if error or not row:
-        return RedirectResponse(f"{settings.app_deep_link}x-error")
+        return go("x-error")
     try:
-        tok = x_provider.exchange_code(code, row["code_verifier"])
+        tok = x_provider.exchange_code(code, verifier)
         me = x_provider.whoami(tok["access_token"])
     except Exception:
-        return RedirectResponse(f"{settings.app_deep_link}x-error")
+        return go("x-error")
     account = {"u": str(row["user_id"]), "x": me["id"], "h": me.get("username"), "a": tok["access_token"],
                "r": tok.get("refresh_token"), "e": tok["expires_at"].isoformat()}
     if state.startswith("o."):  # only an admin can start this flow
         _save_account(db, "x_official", account)
-        return RedirectResponse(f"{settings.app_deep_link}x-connected")
+        return go("x-connected")
     # Personal accounts are NOT saved here: whoever opened the link could be someone other than the person who
     # started the flow. The app must send this encrypted claim back with its own login to finish.
-    return RedirectResponse(f"{settings.app_deep_link}x-connected?claim={crypto.encrypt(json.dumps(account))}")
+    return go(f"x-connected?claim={crypto.encrypt(json.dumps(account))}")
 
 
 def _save_account(db: Session, provider: str, a: dict) -> None:

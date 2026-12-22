@@ -14,7 +14,8 @@ from app.workers import dispatcher
 async def lifespan(app: FastAPI):
     stop = threading.Event()
     if settings.run_embedded_worker:
-        threading.Thread(target=dispatcher.loop, args=(stop,), daemon=True).start()
+        for _ in range(max(1, settings.worker_threads)):
+            threading.Thread(target=dispatcher.loop, args=(stop,), daemon=True).start()
     yield
     stop.set()
 

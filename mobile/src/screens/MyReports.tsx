@@ -1,31 +1,91 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
-import { api } from '../api';
+import { ActivityIndicator, Alert, FlatList, Linking, Pressable, Text, View } from 'react-native';
+import { api, apiSWR } from '../api';
 import { c } from '../theme';
 import { FeedCard, STATUS_LABEL } from '../components/FeedCard';
 import { Header } from '../components/Header';
+import { connectXAccount } from '../x';
 import { useNav } from '../nav';
+
+const LIVE = ['published', 'verified', 'action_in_progress', 'resolved'];
+const OFFICIAL: Record<string, string> = {
+  requested: 'Requested · waiting for review', pending: 'Requested · waiting for review', in_review: 'Under review', approved: 'Approved · will be posted soon',
+  posted: 'Posted', published: 'Posted', rejected: 'Not approved',
+};
+const JOB: Record<string, string> = { pending: 'Posting…', processing: 'Posting…', published: 'Posted', failed: 'Failed', uncertain: 'Checking…', cancelled: 'Cancelled' };
+
+function Tag({ label, value, tone, url }: { label: string; value: string; tone: 'ok' | 'wait' | 'bad'; url?: string | null }) {
+  const col = tone === 'ok' ? c.green : tone === 'bad' ? c.red : c.amber;
+  return (
+    <Text onPress={url ? () => Linking.openURL(url) : undefined} style={{ backgroundColor: tone === 'ok' ? c.greenSoft : tone === 'bad' ? c.redSoft : c.amberSoft, color: col,
+      paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, fontSize: 12, fontWeight: '700', overflow: 'hidden', marginRight: 6, marginTop: 6 }}>
+      {label}: {value}{url ? ' ↗' : ''}
+    </Text>
+  );
+}
 
 export default function MyReports({ saved, embedded }: { saved?: boolean; embedded?: boolean }) {
   const { go } = useNav();
   const [items, setItems] = useState<any[] | null>(null);
-  const load = useCallback(() => api(saved ? '/reports/saved' : '/reports/mine').then(setItems).catch(() => setItems([])), [saved]);
+  const [busyId, setBusyId] = useState('');
+  const path = saved ? '/reports/saved' : '/reports/mine';
+  const load = useCallback(() => apiSWR(path, (d) => setItems(d)).catch(() => setItems((x) => x || [])), [path]);
   useEffect(() => { load(); }, [load]);
+
+  async function share(item: any, what: 'x' | 'official') {
+    setBusyId(item.report_number + what);
+    try {
+      if (what === 'x') {
+        const acc = await api('/social/accounts');
+        if (!acc.some((a: any) => a.provider === 'x') && !(await connectXAccount())) return;
+      }
+      await api(`/reports/${item.report_number}/publishing-preferences`, { method: 'POST', body: JSON.stringify({
+        identity_mode: item.identity_mode, civic_feed: item.civic_feed_pref !== false,
+        personal_x: what === 'x' || !!item.my_x_status, official_x_requested: what === 'official' || !!item.official_requested }) });
+      Alert.alert(what === 'x' ? 'Posting to your X' : 'Requested', what === 'x' ? 'It will appear on your X account in a moment.' : 'Civic Vigilance will review it. You can follow the status here.');
+      load();
+    } catch (e: any) { Alert.alert('Could not do that', e.message); } finally { setBusyId(''); }
+  }
+
   return (
     <View style={{ flex: 1 }}>
       {!embedded && <Header title={saved ? 'Saved reports' : 'My reports'} />}
       {!items ? <ActivityIndicator style={{ marginTop: 40 }} /> : (
-        <FlatList data={items} keyExtractor={(r) => r.id} onRefresh={load} refreshing={false}
+        <FlatList data={items} keyExtractor={(r) => r.id} onRefresh={load} refreshing={false} initialNumToRender={4} windowSize={5}
           ListEmptyComponent={<Text style={{ color: c.muted, textAlign: 'center', padding: 30 }}>{saved ? 'No saved reports yet.' : 'You have not submitted any reports yet.'}</Text>}
           renderItem={({ item }) => saved ? <FeedCard r={item} /> : (
-            <Pressable onPress={() => go(item.status === 'submitted' || item.status === 'ai_prepared' ? 'aiPreview' : 'details', { reportId: item.report_number })}>
-              <FeedCard r={item} />
-              <Text style={{ paddingHorizontal: 16, paddingBottom: 10, color: c.muted, fontSize: 12 }}>
-                {item.identity_mode === 'anonymous' ? 'Anonymous' : 'Public'}{item.publishing ? ` · ${item.publishing}` : ''} · {STATUS_LABEL[item.status] || item.status}
-              </Text>
-            </Pressable>
+            <View>
+              <Pressable onPress={() => go(item.status === 'submitted' || item.status === 'ai_prepared' ? 'aiPreview' : 'details', { reportId: item.report_number })}>
+                <FeedCard r={item} />
+              </Pressable>
+              <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
+                <Text style={{ color: c.muted, fontSize: 12 }}>
+                  {item.identity_mode === 'anonymous' ? 'Anonymous' : 'Public'} · {STATUS_LABEL[item.status] || item.status}
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                  {item.my_x_status
+                    ? <Tag label="Your X" value={JOB[item.my_x_status] || item.my_x_status} tone={item.my_x_status === 'published' ? 'ok' : item.my_x_status === 'failed' ? 'bad' : 'wait'} url={item.my_x_url} />
+                    : null}
+                  {item.official_requested || item.official_status
+                    ? <Tag label="Civic Vigilance X" value={item.official_url ? 'Posted' : OFFICIAL[item.official_status] || 'Requested · waiting for review'} tone={item.official_url ? 'ok' : item.official_status === 'rejected' ? 'bad' : 'wait'} url={item.official_url} />
+                    : null}
+                </View>
+                {LIVE.includes(item.status) && (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 }}>
+                    {!item.my_x_status && item.identity_mode === 'public' && (
+                      <Pressable onPress={() => share(item, 'x')} disabled={!!busyId} style={act}><Text style={actTxt}>{busyId === item.report_number + 'x' ? 'Please wait…' : 'Post on my X'}</Text></Pressable>
+                    )}
+                    {!item.official_requested && !item.official_status && (
+                      <Pressable onPress={() => share(item, 'official')} disabled={!!busyId} style={act}><Text style={actTxt}>{busyId === item.report_number + 'official' ? 'Please wait…' : 'Request official post'}</Text></Pressable>
+                    )}
+                  </View>
+                )}
+              </View>
+            </View>
           )} />
       )}
     </View>
   );
 }
+const act = { borderWidth: 1, borderColor: c.green, borderRadius: 18, paddingHorizontal: 14, paddingVertical: 7, marginRight: 8, marginTop: 4 } as const;
+const actTxt = { color: c.green, fontWeight: '700', fontSize: 13 } as const;

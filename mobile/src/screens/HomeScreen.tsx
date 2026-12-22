@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, ScrollView, Text, View } from 'react-native';
-import * as Location from 'expo-location';
-import { api } from '../api';
+import { apiSWR } from '../api';
+import { quickPosition } from '../location';
 import { c } from '../theme';
 import { Chip } from '../components/Chip';
 import { FeedCard } from '../components/FeedCard';
@@ -15,21 +15,21 @@ export default function HomeScreen() {
   const [items, setItems] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true); setErr('');
+    const show = (data: any[], fresh: boolean) => {
+      setItems(tab === 'Critical' ? data.filter((r) => r.severity === 'critical' || r.severity === 'high') : data);
+      setLoading(false); if (fresh) setRefreshing(false);   // cached answers show at once, fresh ones replace them
+    };
     try {
-      let data: any[];
-      if (tab === 'All') data = await api('/reports?limit=50');
+      if (tab === 'All') await apiSWR('/reports?limit=20', show);
       else {
-        const perm = await Location.requestForegroundPermissionsAsync();
-        if (perm.status !== 'granted') throw new Error('Allow location access to see reports near you.');
-        const p = await Location.getCurrentPositionAsync({});
-        data = await api(`/reports/nearby?lat=${p.coords.latitude}&lon=${p.coords.longitude}&radius_m=${radius * 1000}&limit=100`);
-        if (tab === 'Critical') data = data.filter((r) => r.severity === 'critical' || r.severity === 'high');
+        const p = await quickPosition();
+        await apiSWR(`/reports/nearby?lat=${p.lat.toFixed(3)}&lon=${p.lon.toFixed(3)}&radius_m=${radius * 1000}&limit=30`, show);
       }
-      setItems(data);
-    } catch (e: any) { setErr(e.message); } finally { setLoading(false); }
+    } catch (e: any) { setErr(e.message); } finally { setLoading(false); setRefreshing(false); }
   }, [tab, radius]);
 
   useEffect(() => { load(); }, [load]);
@@ -54,9 +54,9 @@ export default function HomeScreen() {
           )}
         </View>
       )}
-      {loading ? <ActivityIndicator style={{ marginTop: 40 }} /> : err ? <Text style={{ color: c.red, padding: 20 }}>{err}</Text> : (
+      {loading && !items.length ? <ActivityIndicator style={{ marginTop: 40 }} /> : err ? <Text style={{ color: c.red, padding: 20 }}>{err}</Text> : (
         <FlatList data={items} keyExtractor={(r) => r.id} renderItem={({ item }) => <FeedCard r={item} />}
-          refreshing={loading} onRefresh={load}
+          refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} initialNumToRender={4} windowSize={5} removeClippedSubviews
           ListEmptyComponent={<Text style={{ color: c.muted, padding: 30, textAlign: 'center' }}>No cases here yet. Try a wider area, or be the first to report.</Text>} />
       )}
     </View>

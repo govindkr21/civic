@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Image, Pressable, ScrollView, Text, TextInput
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api, uploadImage } from '../api';
 import { useNav } from '../nav';
 import { connectXAccount } from '../x';
@@ -18,6 +19,8 @@ const DESTS: { key: Dest; title: string; sub: string }[] = [
   { key: 'x', title: 'X (Twitter) only', sub: 'Posted from your own X account, not on the feed' },
 ];
 
+const DRAFT_KEY = 'cv_report_draft_v1';
+
 export default function ReportCreate() {
   const { tab } = useNav();
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -32,7 +35,9 @@ export default function ReportCreate() {
   const [posting, setPosting] = useState(false);
   const [identity, setIdentity] = useState<'anonymous' | 'public'>('anonymous');
   const [dest, setDest] = useState<Dest>('cv');
-  const idem = useRef(`${Date.now()}-${Math.random().toString(36).slice(2)}`).current;
+  const idem = useRef(`${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const [draftNote, setDraftNote] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   const locRef = useRef<Loc | null>(null);
   const started = useRef(false);
 
@@ -80,8 +85,38 @@ export default function ReportCreate() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    (async () => { await startLocation(); await takePhoto(true); })();
+    (async () => {
+      let restored = false;
+      try {
+        const raw = await AsyncStorage.getItem(DRAFT_KEY);
+        const d = raw ? JSON.parse(raw) : null;
+        if (d && (d.photos?.length || d.caption)) {
+          setPhotos((d.photos || []).map((p: any) => ({ ...p, capturedAt: new Date(p.capturedAt) })));
+          setCaption(d.caption || ''); setIdentity(d.identity || 'anonymous'); setDest(d.dest || 'cv');
+          if (d.reportId) setReportId(d.reportId);
+          if (d.idem) idem.current = d.idem;
+          setDraftNote(true); restored = !!d.photos?.length;
+        }
+      } catch { /* a damaged draft is simply ignored */ }
+      setHydrated(true);
+      await startLocation();
+      if (!restored) await takePhoto(true);
+    })();
   }, [takePhoto, startLocation]);
+
+  // Everything typed or captured is kept as a draft, so leaving this screen (or the app) never loses it.
+  useEffect(() => {
+    if (!hydrated) return;
+    const t = setTimeout(() => {
+      if (!photos.length && !caption.trim()) { AsyncStorage.removeItem(DRAFT_KEY).catch(() => {}); return; }
+      AsyncStorage.setItem(DRAFT_KEY, JSON.stringify({ photos, caption, identity, dest, reportId, idem: idem.current })).catch(() => {});
+    }, 400);
+    return () => clearTimeout(t);
+  }, [hydrated, photos, caption, identity, dest, reportId]);
+  const discardDraft = () => Alert.alert('Discard draft?', 'The photos and text of this report will be removed.', [
+    { text: 'Keep', style: 'cancel' },
+    { text: 'Discard', style: 'destructive', onPress: async () => { await AsyncStorage.removeItem(DRAFT_KEY).catch(() => {}); setPhotos([]); setCaption(''); setReportId(null); setAiDone(false); setDraftNote(false); idem.current = `${Date.now()}-${Math.random().toString(36).slice(2)}`; takePhoto(true); } },
+  ]);
 
   async function fromGallery() {
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, exif: true });
@@ -103,7 +138,7 @@ export default function ReportCreate() {
     const media = [];
     for (const p of photos) media.push({ ...(await uploadImage(p.uri)), type: 'image' });
     const res = await api('/reports', {
-      method: 'POST', headers: { 'Idempotency-Key': idem },
+      method: 'POST', headers: { 'Idempotency-Key': idem.current },
       body: JSON.stringify({
         description: caption.trim() || null, category: null, identity_mode: 'anonymous', place: here.place,
         location: { latitude: here.lat, longitude: here.lon, accuracy_meters: here.acc },
@@ -153,6 +188,7 @@ export default function ReportCreate() {
       if (!aiDone) await waitForAi(id, 45);
       const body = { identity_mode: ident, civic_feed: dest !== 'x', personal_x: wantsX, official_x_requested: false, caption: caption.trim() || null };
       const r = await api(`/reports/${id}/publishing-preferences`, { method: 'POST', body: JSON.stringify(body) });
+      await AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
       const held = r.status === 'flagged_for_review';
       Alert.alert(
         held ? 'Submitted for review' : 'Posted!',
@@ -176,8 +212,10 @@ export default function ReportCreate() {
     <View style={{ flex: 1, backgroundColor: '#fff' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: 14, paddingTop: 36, borderBottomWidth: 1, borderBottomColor: c.line }}>
         <Pressable onPress={() => tab('home')} hitSlop={12}><Ionicons name="close" size={26} color={c.text} /></Pressable>
-        <Text style={{ fontSize: 18, fontWeight: '700', marginLeft: 12 }}>New report</Text>
+        <Text style={{ fontSize: 18, fontWeight: '700', marginLeft: 12, flex: 1 }}>New report</Text>
+        {(photos.length > 0 || !!caption) && <Pressable onPress={discardDraft} hitSlop={10}><Text style={{ color: c.red, fontWeight: '600' }}>Discard</Text></Pressable>}
       </View>
+      {draftNote && <Text style={{ backgroundColor: c.amberSoft, color: c.amber, paddingHorizontal: 14, paddingVertical: 6, fontSize: 12, fontWeight: '600' }}>Draft restored · your work is saved automatically</Text>}
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         {/* photos with live location stamped on each */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>

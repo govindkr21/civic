@@ -23,6 +23,17 @@ async function call(path: string, init: RequestInit) {
   });
 }
 
+// Remembers the last answer for each screen so it appears instantly while fresh data loads. Cleared on login/logout.
+const memo = new Map<string, any>();
+supabase.auth.onAuthStateChange((e) => { if (e === 'SIGNED_OUT' || e === 'SIGNED_IN') memo.clear(); });
+export const clearCache = () => memo.clear();
+export async function apiSWR<T = any>(path: string, onData: (d: T, fresh: boolean) => void): Promise<T> {
+  if (memo.has(path)) onData(memo.get(path), false);
+  const d = await api<T>(path);
+  memo.set(path, d); onData(d, true);
+  return d;
+}
+
 export async function api<T = any>(path: string, init: RequestInit = {}): Promise<T> {
   let res = await call(path, init);
   if (res.status === 401) {
