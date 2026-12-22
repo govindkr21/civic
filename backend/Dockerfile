@@ -6,7 +6,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/alembic.ini .
 COPY backend/migrations migrations
 COPY backend/app app
-COPY web-page /web-page
 RUN useradd --no-create-home appuser
 USER appuser
 EXPOSE 8000

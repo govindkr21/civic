@@ -1,8 +1,8 @@
-// Used when this folder is hosted on its own. When the backend serves the site,
-// it generates this file from backend/.env instead, so edit the values there.
+// Edit these values, then deploy. The delete-account page calls your backend at apiBase.
+// The backend must list this site's address in its CORS_ORIGINS setting.
 window.CV_CONFIG = {
-  apiBase: "",            // e.g. https://api.example.in (leave empty when the backend serves the site)
-  supabaseUrl: "",        // public project URL, for "delete with Google"
+  apiBase: "https://YOUR-APP.up.railway.app",   // your Railway backend, no trailing slash
+  supabaseUrl: "",        // https://<project>.supabase.co  (used for "delete with Google")
   publisherName: "",
   publisherAddress: "",
   supportEmail: "",

@@ -28,22 +28,23 @@ def _file(path: str):
     return serve
 
 
-# Only these files are public: the folder also holds store-listing notes.
-router.add_api_route("/", _file("index.html"))
-for name in PAGES:
-    router.add_api_route(f"/{name}", _file(f"{name}.html"))       # short links used by the app and Play Console
-    router.add_api_route(f"/{name}.html", _file(f"{name}.html"))  # links between the pages
-for path in ["styles.css", "app.js", *(f"assets/{a}" for a in ASSETS)]:
-    router.add_api_route(f"/{path}", _file(path))
+# The website is optional: when /web-page is not shipped with the backend (it is hosted elsewhere, e.g. Vercel),
+# only the delete-account API below is served. Only these files are public: the folder also holds store-listing notes.
+if WEB_DIR.is_dir():
+    router.add_api_route("/", _file("index.html"))
+    for name in PAGES:
+        router.add_api_route(f"/{name}", _file(f"{name}.html"))       # short links used by the app and Play Console
+        router.add_api_route(f"/{name}.html", _file(f"{name}.html"))  # links between the pages
+    for path in ["styles.css", "app.js", *(f"assets/{a}" for a in ASSETS)]:
+        router.add_api_route(f"/{path}", _file(path))
 
-
-@router.get("/config.js")
-def config_js():
-    cfg = {"apiBase": "", "supabaseUrl": settings.supabase_url, "publisherName": settings.publisher_name,
-           "publisherAddress": settings.publisher_address, "supportEmail": settings.support_email,
-           "grievanceOfficerName": settings.grievance_officer_name,
-           "grievanceOfficerEmail": settings.grievance_officer_email, "playStoreUrl": settings.play_store_url}
-    return Response(f"window.CV_CONFIG = {json.dumps(cfg)};", media_type="application/javascript")
+    @router.get("/config.js")
+    def config_js():
+        cfg = {"apiBase": "", "supabaseUrl": settings.supabase_url, "publisherName": settings.publisher_name,
+               "publisherAddress": settings.publisher_address, "supportEmail": settings.support_email,
+               "grievanceOfficerName": settings.grievance_officer_name,
+               "grievanceOfficerEmail": settings.grievance_officer_email, "playStoreUrl": settings.play_store_url}
+        return Response(f"window.CV_CONFIG = {json.dumps(cfg)};", media_type="application/javascript")
 
 
 class DeleteRequest(BaseModel):
