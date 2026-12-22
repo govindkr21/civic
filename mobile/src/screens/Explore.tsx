@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { WebView, WebViewMessageEvent } from 'react-native-webview';
+import { WebView as RNWebView } from 'react-native-webview';
 import { api } from '../api';
 import { quickPosition } from '../location';
 import { c } from '../theme';
 import { useNav } from '../nav';
+
+const WebView: any = RNWebView; // its bundled types do not match React 19's, so it is used untyped
 
 // Red = danger (critical/high), orange = needs care (medium), green = minor (low / not rated).
 const dot = (sev?: string) => (sev === 'critical' || sev === 'high' ? '#D32F2F' : sev === 'medium' ? '#EF6C00' : '#2E7D32');
@@ -37,7 +39,7 @@ post({t:'ready'});emit();}
 
 export default function Explore() {
   const { go } = useNav();
-  const web = useRef<WebView>(null);
+  const web = useRef<any>(null);
   const ready = useRef(false);
   const me = useRef<{ lat: number; lon: number } | null>(null);
   const [analytics, setAnalytics] = useState(false);
@@ -56,7 +58,7 @@ export default function Explore() {
     quickPosition().then((p) => { me.current = p; showMe(13); }).catch(() => setNote('Turn on location to see issues near you.'));
   }, [showMe]);
 
-  async function onMessage(e: WebViewMessageEvent) {
+  async function onMessage(e: { nativeEvent: { data: string } }) {
     let m: any; try { m = JSON.parse(e.nativeEvent.data); } catch { return; }
     if (m.t === 'ready') { ready.current = true; showMe(analytics ? 9 : 13); }
     else if (m.t === 'failed') setNote('The map could not load. Check your internet connection.');
@@ -86,7 +88,7 @@ export default function Explore() {
     <View style={{ flex: 1 }}>
       <WebView ref={web} originWhitelist={['*']} source={{ html: HTML, baseUrl: 'https://civic-web-page.vercel.app' }} onMessage={onMessage}
         javaScriptEnabled domStorageEnabled setSupportMultipleWindows={false} overScrollMode="never"
-        onShouldStartLoadWithRequest={(r) => r.url.startsWith('about:') || r.url.startsWith('data:') || r.url.startsWith('https://civic-web-page.vercel.app')} />
+        onShouldStartLoadWithRequest={(r: { url: string }) => r.url.startsWith('about:') || r.url.startsWith('data:') || r.url.startsWith('https://civic-web-page.vercel.app')} />
 
       <Pressable onPress={toggleAnalytics} style={{ position: 'absolute', top: 40, right: 14, flexDirection: 'row', alignItems: 'center', backgroundColor: analytics ? c.green : '#fff',
         paddingHorizontal: 14, paddingVertical: 10, borderRadius: 22, elevation: 4, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 4 }}>
