@@ -25,7 +25,8 @@ Civic Vigilance is an independent service. It is not affiliated with or endorsed
 ## Graphics
 - App icon: icon-512.png
 - Feature graphic: feature-graphic.png (1024 x 500)
-- Phone screenshots: at least 2, taken from the real app (not included)
+- Phone screenshots: at least 2, taken from the real app (not included). Take them from the installed test build: feed, create report, Explore map with Analytics, My Reports.
+- Ready-made images are in the repository folder store-assets/ (icon-512.png, feature-graphic.png).
 
 ## App content forms
 - Privacy policy: https://<host>/privacy
@@ -51,7 +52,8 @@ Collected, encrypted in transit, deletion available:
 
 - Declare that some data is retained for 180 days after deletion (legal requirement).
 - AI, storage and database providers act as service providers. Posting to X is started by the user.
-- Also check Google's data disclosure page for the Maps SDK.
+- The map uses OpenStreetMap tiles (loaded from tile.openstreetmap.org); the map provider sees the device IP address and the area shown. Credit: © OpenStreetMap contributors (shown on the map).
+- Push notifications use Firebase Cloud Messaging; declare the device push token as collected for app functionality.
 
 ## Before uploading
 - Check the merged Android manifest: remove any microphone or broad photo/video permission the app does not use.
