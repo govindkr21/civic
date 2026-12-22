@@ -1,4 +1,8 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
+import json
+from typing import Annotated
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -40,7 +44,21 @@ class Settings(BaseSettings):
     grievance_officer_name: str = ""  # required by the IT Rules, 2021
     grievance_officer_email: str = ""
     play_store_url: str = ""
-    cors_origins: list[str] = ["*"]
+    cors_origins: Annotated[list[str], NoDecode] = ["*"]
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _parse_origins(cls, v):
+        """Accepts a JSON list, a comma-separated string or one address; ignores quotes and trailing slashes."""
+        if isinstance(v, str):
+            v = v.strip()
+            try:
+                v = json.loads(v)
+            except ValueError:
+                v = v.split(",")
+            if isinstance(v, str):
+                v = [v]
+        return [str(o).strip().strip("\"'").rstrip("/") for o in v if str(o).strip()]
 
     @property
     def is_production(self) -> bool:
