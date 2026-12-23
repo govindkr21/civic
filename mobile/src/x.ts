@@ -15,3 +15,10 @@ export async function connectXAccount(): Promise<boolean> {
   await api('/social/x/confirm', { method: 'POST', body: JSON.stringify({ claim: decodeURIComponent(claim) }) });
   return true;
 }
+
+/** Opens X with the post already written; the user only taps "Post". Needs no X API access at all. */
+export function postOnX(r: { caption?: string; report_number: string }) {
+  const base = (process.env.EXPO_PUBLIC_API_URL || '').replace('/api/v1', '');
+  const text = `${String(r.caption || 'Civic issue reported').slice(0, 200)} #CivicVigilance`;
+  return Linking.openURL(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(`${base}/r/${r.report_number}`)}`);
+}

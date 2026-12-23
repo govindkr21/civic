@@ -7,7 +7,8 @@ import { Chip } from '../components/Chip';
 import { FeedCard } from '../components/FeedCard';
 
 const TABS = ['Nearby', 'Critical', 'All'];
-const RADII = [1, 5, 10, 25, 50];
+const RADII = [1, 5, 10, 25, 50, 0];   // 0 = "50 km+": everything, anywhere
+const label = (r: number) => (r === 0 ? '50 km+' : `${r} km`);
 
 export default function HomeScreen() {
   const [tab, setTab] = useState('Nearby');
@@ -24,7 +25,7 @@ export default function HomeScreen() {
       setLoading(false); if (fresh) setRefreshing(false);   // cached answers show at once, fresh ones replace them
     };
     try {
-      if (tab === 'All') await apiSWR('/reports?limit=20', show);
+      if (tab === 'All' || radius === 0) await apiSWR('/reports?limit=20', show);
       else {
         const p = await quickPosition();
         await apiSWR(`/reports/nearby?lat=${p.lat.toFixed(3)}&lon=${p.lon.toFixed(3)}&radius_m=${radius * 1000}&limit=30`, show);
@@ -45,11 +46,11 @@ export default function HomeScreen() {
       {tab !== 'All' && (
         <View style={{ paddingTop: 10 }}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, paddingHorizontal: 12 }}>
-            {RADII.map((r) => <Chip key={r} label={`${r} km`} active={r === radius} onPress={() => setRadius(r)} />)}
+            {RADII.map((r) => <Chip key={r} label={label(r)} active={r === radius} onPress={() => setRadius(r)} />)}
           </ScrollView>
           {!loading && !err && (
             <Text style={{ paddingHorizontal: 16, paddingVertical: 8, color: c.muted }}>
-              <Text style={{ color: c.green, fontWeight: '800' }}>{items.length}</Text> {items.length === 1 ? 'case' : 'cases'} within {radius} km{tab === 'Critical' ? ' (high priority)' : ''} · widen the area to see more
+              <Text style={{ color: c.green, fontWeight: '800' }}>{items.length}</Text> {items.length === 1 ? 'case' : 'cases'} {radius === 0 ? 'everywhere' : `within ${radius} km`}{tab === 'Critical' ? ' (high priority)' : ''}{radius === 0 ? '' : ' · widen the area to see more'}
             </Text>
           )}
         </View>

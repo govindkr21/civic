@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { ScrollView, Text, View } from 'react-native';
 import { WebView as RNWebView } from 'react-native-webview';
 import { api } from '../api';
 import { quickPosition } from '../location';
 import { c } from '../theme';
 import { useNav } from '../nav';
+import { Chip } from '../components/Chip';
 
 const WebView: any = RNWebView; // its bundled types do not match React 19's, so it is used untyped
 
-// Red = danger (critical/high), orange = needs care (medium), green = minor (low / not rated).
-const dot = (sev?: string) => (sev === 'critical' || sev === 'high' ? '#D32F2F' : sev === 'medium' ? '#EF6C00' : '#2E7D32');
+// Colour = priority: red (urgent), orange (needs care), green (minor). Upvotes and reposts push a problem up, downvotes push it down.
+const COLOR: Record<string, string> = { red: '#D32F2F', orange: '#EF6C00', green: '#2E7D32' };
+const RANGES = [1, 5, 10, 25, 50, 0];   // km; 0 = "50 km+": every problem, anywhere
+const ZOOM: Record<number, number> = { 1: 14, 5: 12, 10: 11, 25: 10, 50: 9, 0: 5 };
+const rLabel = (r: number) => (r === 0 ? '50 km+' : `${r} km`);
+const LIVE_MS = 15000;   // numbers and dots refresh by themselves
 
 // The map is OpenStreetMap drawn by Leaflet inside a web view: no API key, no billing account.
 const HTML = `<!doctype html><html><head><meta charset="utf-8">
@@ -42,9 +46,11 @@ export default function Explore() {
   const web = useRef<any>(null);
   const ready = useRef(false);
   const me = useRef<{ lat: number; lon: number } | null>(null);
-  const [analytics, setAnalytics] = useState(false);
+  const bounds = useRef<any>(null);
+  const seq = useRef(0);
+  const statSeq = useRef(0);
+  const [range, setRange] = useState(5);
   const [stats, setStats] = useState<{ red: number; orange: number; green: number; total: number } | null>(null);
-  const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
 
   const run = (js: string) => web.current?.injectJavaScript(`${js};true;`);
@@ -53,35 +59,45 @@ export default function Explore() {
     run(`window.setMe(${me.current.lat},${me.current.lon});window.flyTo(${me.current.lat},${me.current.lon},${zoom})`);
   }, []);
 
+  const loadMarkers = useCallback(async () => {
+    const m = bounds.current; if (!m) return;
+    const mine = ++seq.current;
+    try {
+      const list = await api(`/reports/map?min_lat=${m.s}&max_lat=${m.n}&min_lon=${m.w}&max_lon=${m.e}`);
+      if (mine !== seq.current) return;   // a newer request replaced this one
+      const pts = list.map((r: any) => ({ id: r.report_number, lat: Number(r.latitude), lon: Number(r.longitude), c: COLOR[r.level] || COLOR.green,
+        title: `${(r.category || 'Report').replace('_', ' ')}${r.caption ? ' · ' + String(r.caption).slice(0, 60) : ''}` }));
+      run(`window.setMarkers(${JSON.stringify(pts)})`);
+    } catch { /* the next refresh tries again */ }
+  }, []);
+
+  const loadStats = useCallback(async () => {
+    const p = me.current; if (!p) return;
+    const mine = ++statSeq.current;
+    try { const d = await api(`/reports/analytics?lat=${p.lat.toFixed(3)}&lon=${p.lon.toFixed(3)}&radius_m=${range === 0 ? 50000 : range * 1000}${range === 0 ? '&all=true' : ''}`); if (mine === statSeq.current) { setStats(d); setNote(''); }  }
+    catch (e: any) { setNote(e.message || 'Could not load the numbers.'); }
+  }, [range]);
+
   // Position comes from the last known fix, so the map centres on you almost at once.
   useEffect(() => {
-    quickPosition().then((p) => { me.current = p; showMe(13); }).catch(() => setNote('Turn on location to see issues near you.'));
-  }, [showMe]);
+    quickPosition().then((p) => { me.current = p; showMe(ZOOM[range]); loadStats(); }).catch(() => setNote('Turn on location to see issues near you.'));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function onMessage(e: { nativeEvent: { data: string } }) {
+  // Picking a range zooms the map to it and counts the problems inside it.
+  useEffect(() => { setStats(null); showMe(ZOOM[range]); loadStats(); }, [range, showMe, loadStats]);
+
+  // Real time: while this screen is open, refresh the numbers and the dots.
+  useEffect(() => {
+    const t = setInterval(() => { loadStats(); loadMarkers(); }, LIVE_MS);
+    return () => clearInterval(t);
+  }, [loadStats, loadMarkers]);
+
+  function onMessage(e: { nativeEvent: { data: string } }) {
     let m: any; try { m = JSON.parse(e.nativeEvent.data); } catch { return; }
-    if (m.t === 'ready') { ready.current = true; showMe(analytics ? 9 : 13); }
+    if (m.t === 'ready') { ready.current = true; showMe(ZOOM[range]); }
     else if (m.t === 'failed') setNote('The map could not load. Check your internet connection.');
     else if (m.t === 'open') go('details', { reportId: m.id });
-    else if (m.t === 'bounds') {
-      try {
-        const list = await api(`/reports/map?min_lat=${m.s}&max_lat=${m.n}&min_lon=${m.w}&max_lon=${m.e}`);
-        const pts = list.map((r: any) => ({ id: r.report_number, lat: Number(r.latitude), lon: Number(r.longitude), c: dot(r.severity),
-          title: `${(r.category || 'Report').replace('_', ' ')}${r.caption ? ' · ' + String(r.caption).slice(0, 60) : ''}` }));
-        run(`window.setMarkers(${JSON.stringify(pts)})`);
-      } catch { /* the next move tries again */ }
-    }
-  }
-
-  async function toggleAnalytics() {
-    if (analytics) { setAnalytics(false); showMe(13); return; }
-    setBusy(true);
-    try {
-      const p = me.current || (await quickPosition());
-      me.current = p; setAnalytics(true); showMe(9);   // zoom 9 shows about a 50 km radius
-      setStats(await api(`/reports/analytics?lat=${p.lat.toFixed(3)}&lon=${p.lon.toFixed(3)}&radius_m=50000`));
-    } catch (e: any) { setNote(e.message || 'Could not load analytics.'); setAnalytics(false); }
-    finally { setBusy(false); }
+    else if (m.t === 'bounds') { bounds.current = m; loadMarkers(); }
   }
 
   return (
@@ -90,47 +106,33 @@ export default function Explore() {
         javaScriptEnabled domStorageEnabled setSupportMultipleWindows={false} overScrollMode="never"
         onShouldStartLoadWithRequest={(r: { url: string }) => r.url.startsWith('about:') || r.url.startsWith('data:') || r.url.startsWith('https://civic-web-page.vercel.app')} />
 
-      <Pressable onPress={toggleAnalytics} style={{ position: 'absolute', top: 40, right: 14, flexDirection: 'row', alignItems: 'center', backgroundColor: analytics ? c.green : '#fff',
-        paddingHorizontal: 14, paddingVertical: 10, borderRadius: 22, elevation: 4, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 4 }}>
-        {busy ? <ActivityIndicator size="small" color={analytics ? '#fff' : c.green} /> : <Ionicons name="stats-chart" size={18} color={analytics ? '#fff' : c.green} />}
-        <Text style={{ marginLeft: 6, fontWeight: '700', color: analytics ? '#fff' : c.green }}>Analytics</Text>
-      </Pressable>
-
-      {!!note && <Text style={{ position: 'absolute', top: 44, left: 14, right: 150, backgroundColor: '#fff', padding: 8, borderRadius: 10, color: c.muted }}>{note}</Text>}
+      {!!note && <Text style={{ position: 'absolute', top: 44, left: 14, right: 14, backgroundColor: '#fff', padding: 8, borderRadius: 10, color: c.muted }}>{note}</Text>}
 
       <View style={{ position: 'absolute', left: 12, right: 12, bottom: 14, backgroundColor: '#fff', borderRadius: 16, padding: 12, elevation: 6, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6 }}>
-        {analytics ? (
-          <>
-            <Text style={{ fontWeight: '800', color: c.text, marginBottom: 8 }}>Issues within 50 km{stats ? ` · ${stats.total} total` : ''}</Text>
-            {!stats ? <ActivityIndicator color={c.green} /> : (
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Stat color="#D32F2F" n={stats.red} label="Danger" />
-                <Stat color="#EF6C00" n={stats.orange} label="Needs care" />
-                <Stat color="#2E7D32" n={stats.green} label="Minor" />
-              </View>
-            )}
-          </>
-        ) : (
-          <View style={{ flexDirection: 'row', justifyContent: 'space-around' }}>
-            <Legend color="#D32F2F" label="Danger" /><Legend color="#EF6C00" label="Needs care" /><Legend color="#2E7D32" label="Minor" />
-          </View>
-        )}
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+          <Text style={{ flex: 1, fontWeight: '800', color: c.text }}>
+            {stats ? <Text style={{ color: c.green, fontSize: 20 }}>{stats.total}</Text> : <Text style={{ color: c.muted }}>…</Text>} problems raised {range === 0 ? 'everywhere' : `within ${range} km`}
+          </Text>
+          <Text style={{ color: c.muted, fontSize: 11 }}>● live</Text>
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginBottom: 8 }}>
+          {RANGES.map((r) => <Chip key={r} label={rLabel(r)} active={r === range} onPress={() => setRange(r)} />)}
+        </ScrollView>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Stat color={COLOR.red} n={stats?.red} label="Urgent" />
+          <Stat color={COLOR.orange} n={stats?.orange} label="Needs care" />
+          <Stat color={COLOR.green} n={stats?.green} label="Minor" />
+        </View>
       </View>
     </View>
   );
 }
 
-const Legend = ({ color, label }: { color: string; label: string }) => (
-  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-    <View style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: color, marginRight: 6 }} />
-    <Text style={{ color: c.text, fontSize: 13, fontWeight: '600' }}>{label}</Text>
-  </View>
-);
-const Stat = ({ color, n, label }: { color: string; n: number; label: string }) => (
+const Stat = ({ color, n, label }: { color: string; n?: number; label: string }) => (
   <View style={{ flex: 1, alignItems: 'center' }}>
     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
       <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: color, marginRight: 6 }} />
-      <Text style={{ fontSize: 22, fontWeight: '800', color: c.text }}>{n}</Text>
+      <Text style={{ fontSize: 22, fontWeight: '800', color: c.text }}>{n ?? '–'}</Text>
     </View>
     <Text style={{ color: c.muted, fontSize: 12, marginTop: 2 }}>{label}</Text>
   </View>

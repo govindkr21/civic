@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -22,7 +22,7 @@ const DESTS: { key: Dest; title: string; sub: string }[] = [
 const DRAFT_KEY = 'cv_report_draft_v1';
 
 export default function ReportCreate() {
-  const { tab } = useNav();
+  const { tab, back, go } = useNav();
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [loc, setLoc] = useState<Loc | null>(null);
   const [locError, setLocError] = useState('');
@@ -77,9 +77,9 @@ export default function ReportCreate() {
   // ---- camera opens straight away ----
   const takePhoto = useCallback(async (first = false) => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
-    if (!perm.granted) { Alert.alert('Camera permission needed', 'Allow camera access to capture evidence.'); if (first) tab('home'); return; }
+    if (!perm.granted) { Alert.alert('Camera permission needed', 'Allow camera access to capture evidence.'); if (first) back(); return; }
     const res = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.8 });
-    if (res.canceled) { if (first) tab('home'); return; }
+    if (res.canceled) { if (first) back(); return; }
     setPhotos((p) => [...p, { uri: res.assets[0].uri, capturedAt: new Date(), loc: locRef.current }].slice(0, 5));
   }, [tab]);
   useEffect(() => {
@@ -195,12 +195,12 @@ export default function ReportCreate() {
         (held ? 'A moderator will review it before it appears on the feed.\n\n' : 'Your report is live.\n\n') +
           'Want Civic Vigilance to review this and post it from its own official X account too?',
         [
-          { text: 'Leave as it is', style: 'cancel', onPress: () => tab('mine') },
+          { text: 'Leave as it is', style: 'cancel', onPress: () => (tab('profile'), go('myReports')) },
           { text: 'Request official post', onPress: async () => {
             try { await api(`/reports/${id}/publishing-preferences`, { method: 'POST', body: JSON.stringify({ ...body, official_x_requested: true }) });
               Alert.alert('Requested', 'Civic Vigilance will review it. You can follow the status in My Reports.'); }
             catch (e: any) { Alert.alert('Could not request', e.message); }
-            tab('mine'); } },
+            (tab('profile'), go('myReports')); } },
         ],
       );
     } catch (e: any) { Alert.alert('Could not post', e.message); }
@@ -211,7 +211,7 @@ export default function ReportCreate() {
   return (
     <View style={{ flex: 1, backgroundColor: '#fff' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: 14, paddingTop: 36, borderBottomWidth: 1, borderBottomColor: c.line }}>
-        <Pressable onPress={() => tab('home')} hitSlop={12}><Ionicons name="close" size={26} color={c.text} /></Pressable>
+        <Pressable onPress={back} hitSlop={12}><Ionicons name="close" size={26} color={c.text} /></Pressable>
         <Text style={{ fontSize: 18, fontWeight: '700', marginLeft: 12, flex: 1 }}>New report</Text>
         {(photos.length > 0 || !!caption) && <Pressable onPress={discardDraft} hitSlop={10}><Text style={{ color: c.red, fontWeight: '600' }}>Discard</Text></Pressable>}
       </View>

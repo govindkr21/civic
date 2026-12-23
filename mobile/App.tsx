@@ -3,7 +3,7 @@ import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, Text, 
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './src/supabase';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as SplashScreen from 'expo-splash-screen';
 import Intro from './src/components/Intro';
 import { Wordmark } from './src/components/Logo';
@@ -25,6 +25,7 @@ import ReportDetails from './src/screens/ReportDetails';
 import MyReports from './src/screens/MyReports';
 import Notifications from './src/screens/Notifications';
 import BlockedUsers from './src/screens/BlockedUsers';
+import SearchScreen from './src/screens/SearchScreen';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -64,7 +65,7 @@ function Shell() {
   const top = stack[stack.length - 1];
   const body = top ? renderScreen(top) : (
     <>
-      {tab !== 'explore' && tab !== 'report' && (
+      {tab !== 'explore' && tab !== 'search' && (
         <View style={s.header}>
           <View style={{ flex: 1, alignItems: 'flex-start', marginRight: 12 }}><Wordmark height={40} /></View>
           <Pressable onPress={() => nav.go('notifications')} hitSlop={10}>
@@ -76,11 +77,10 @@ function Shell() {
       <View style={{ flex: 1 }}>
         {tab === 'home' && <HomeScreen />}
         {tab === 'explore' && <Explore />}
-        {tab === 'report' && <ReportCreate />}
-        {tab === 'mine' && <MyReports embedded />}
+        {tab === 'search' && <SearchScreen />}
         {tab === 'profile' && <ProfileScreen />}
       </View>
-      <TabBar active={tab} onChange={nav.tab} />
+      <TabBar active={tab} onChange={(k) => (k === 'report' ? nav.go('report') : nav.tab(k))} />
     </>
   );
   return <NavCtx.Provider value={nav}><View style={{ flex: 1 }}>{body}</View></NavCtx.Provider>;
@@ -91,8 +91,10 @@ function renderScreen(sc: Screen) {
     case 'aiPreview': return <AIPreview reportId={sc.params.reportId} />;
     case 'publish': return <PublishScreen reportId={sc.params.reportId} caption={sc.params.caption} />;
     case 'details': return <ReportDetails reportId={sc.params.reportId} />;
+    case 'report': return <ReportCreate />;
     case 'notifications': return <Notifications />;
     case 'saved': return <MyReports saved />;
+    case 'reposts': return <MyReports reposts />;
     case 'myReports': return <MyReports />;
     case 'blocked': return <BlockedUsers />;
     default: return null;

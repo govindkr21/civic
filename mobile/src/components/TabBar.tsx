@@ -1,12 +1,12 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { c } from '../theme';
 
 export const TABS = [
   { key: 'home', label: 'Home', icon: 'home-outline' },
   { key: 'explore', label: 'Explore', icon: 'compass-outline' },
   { key: 'report', label: 'Report', icon: 'camera-outline' },
-  { key: 'mine', label: 'My Reports', icon: 'document-text-outline' },
+  { key: 'search', label: 'Search', icon: 'search-outline' },
   { key: 'profile', label: 'Profile', icon: 'person-outline' },
 ] as const;
 
@@ -29,6 +29,6 @@ export function TabBar({ active, onChange }: { active: string; onChange: (k: str
 }
 const s = StyleSheet.create({
   bar: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: c.line, backgroundColor: '#fff', paddingBottom: 6, paddingTop: 6 },
-  item: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
   fab: { width: 52, height: 52, borderRadius: 26, backgroundColor: c.green, alignItems: 'center', justifyContent: 'center', marginTop: -26 },
+  item: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
 });

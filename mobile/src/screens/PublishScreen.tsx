@@ -34,7 +34,7 @@ export default function PublishScreen({ reportId, caption }: { reportId: string;
       Alert.alert(
         r.status === 'flagged_for_review' ? 'Submitted for review' : 'Published',
         r.status === 'flagged_for_review' ? 'A moderator will review your report before it appears publicly.' : 'Your report is live on the Civic Vigilance feed.',
-        [{ text: 'OK', onPress: () => tab('mine') }],
+        [{ text: 'OK', onPress: () => (tab('profile'), go('myReports')) }],
       );
     } catch (e: any) { Alert.alert('Could not save', e.message); } finally { setBusy(false); }
   }

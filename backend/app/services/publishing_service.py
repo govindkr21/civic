@@ -15,11 +15,12 @@ MAX_ATTEMPTS = 5
 def compose_text(db: Session, report_id: str, official: bool) -> str:
     r = db.execute(text("""select report_number, coalesce(edited_caption, ai_caption, description, 'Civic issue reported') cap
                            from reports where id = :i"""), {"i": report_id}).mappings().one()
-    tags = " ".join(auth_svc.tags_for(auth_svc.discover(db, report_id)))  # verified registry handles only
-    tags = (" " + tags) if tags else ""
+    mentions = " ".join(auth_svc.tags_for(auth_svc.discover(db, report_id)))  # verified registry handles only
+    tags = " ".join(x for x in ("#CivicVigilance", mentions) if x)
     link = f"\n{settings.public_base_url}/r/{r['report_number']}"
-    budget = 280 - 23 - 2 - len(tags.strip()) - (1 if tags else 0)  # URLs count as 23 chars on X
-    return r["cap"][:max(budget, 40)].rstrip() + tags + link
+    budget = 280 - 23 - 2 - len(tags) - 1  # a link counts as 23 characters on X; 2 for the line break; 1 for the space
+    return r["cap"][:max(budget, 40)].rstrip() + " " + tags + link
+
 
 
 def _get_account(db: Session, provider_key: str, user_id: str | None):

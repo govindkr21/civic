@@ -71,8 +71,22 @@ PUBLIC_COLS = """
   (select a.severity from ai_verification_results a where a.report_id = r.id order by a.created_at desc limit 1) as severity,
   (select a.review_required from ai_verification_results a where a.report_id = r.id order by a.created_at desc limit 1) as review_required,
   (select count(*) from comments c where c.report_id = r.id and not c.hidden) as comment_count,
-  (select media_url from report_media m where m.report_id = r.id order by m.created_at limit 1) as media_url
+  (select media_url from report_media m where m.report_id = r.id order by m.created_at limit 1) as media_url,
+  (select count(*) from report_votes v where v.report_id = r.id and v.value = 1) as upvotes,
+  (select count(*) from report_votes v where v.report_id = r.id and v.value = -1) as downvotes,
+  (select count(*) from report_reposts rp where rp.report_id = r.id) as repost_count,
+  coalesce((select v.value from report_votes v where v.report_id = r.id and v.user_id = :u), 0) as my_vote,
+  exists(select 1 from report_reposts rp where rp.report_id = r.id and rp.user_id = :u) as my_repost,
+  (r.user_id = :u) as mine
 """
+# Priority = AI severity (critical 9, high 6, medium 3, low 0) + net upvotes + reposts.
+# Red: 6 or more. Orange: 3 to 5. Green: below 3. Upvotes raise it, downvotes lower it.
+PRIO = """(case coalesce((select a.severity from ai_verification_results a where a.report_id = r.id order by a.created_at desc limit 1), 'low')
+    when 'critical' then 9 when 'high' then 6 when 'medium' then 3 else 0 end
+  + coalesce((select sum(v.value) from report_votes v where v.report_id = r.id), 0)
+  + (select count(*) from report_reposts rp where rp.report_id = r.id))"""
+LEVEL = "case when {p} >= 6 then 'red' when {p} >= 3 then 'orange' else 'green' end"
+PUBLIC_COLS += f",\n  {PRIO} as priority_score"
 FEED_FROM = """from reports r join profiles p on p.id = r.user_id
   left join publishing_preferences pp on pp.report_id = r.id"""
 FEED_WHERE = f"r.status in {PUBLIC_STATUSES} and coalesce(pp.civic_feed, true)"
@@ -162,26 +176,62 @@ def map_markers(min_lat: float, min_lon: float, max_lat: float, max_lon: float, 
     return list(db.execute(text(f"""select r.report_number, r.category, round(ST_Y(r.location::geometry)::numeric, 3) as latitude,
         round(ST_X(r.location::geometry)::numeric, 3) as longitude,
         (select a.severity from ai_verification_results a where a.report_id = r.id order by a.created_at desc limit 1) as severity,
+        {LEVEL.format(p=PRIO)} as level,
         coalesce(r.edited_caption, r.ai_caption, r.description) as caption, r.status
         {FEED_FROM} where {FEED_WHERE} and {VIEWER_FILTER}
           and r.location && ST_MakeEnvelope(:x1,:y1,:x2,:y2,4326)::geography
-        order by r.created_at desc limit 300"""), {"x1": min_lon, "y1": min_lat, "x2": max_lon, "y2": max_lat, "u": user.id}).mappings().all())
+        order by r.created_at desc limit 500"""), {"x1": min_lon, "y1": min_lat, "x2": max_lon, "y2": max_lat, "u": user.id}).mappings().all())
 
 
 @router.get("/analytics")
 def analytics(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180),
-              radius_m: int = Query(50000, ge=1000, le=50000), db: Session = Depends(get_db),
-              user: CurrentUser = Depends(get_current_user)):
-    """Counts of public issues around a point, grouped red (critical/high), orange (medium) and green (low/unrated)."""
-    rows = db.execute(text(f"""select coalesce((select a.severity from ai_verification_results a where a.report_id = r.id
-              order by a.created_at desc limit 1), 'low') as sev, count(*) n
-        {FEED_FROM} where {FEED_WHERE} and {VIEWER_FILTER}
-          and ST_DWithin(r.location, ST_SetSRID(ST_MakePoint(:lon,:lat),4326)::geography, :rad) group by 1"""),
+              radius_m: int = Query(50000, ge=500, le=50000), all_: bool = Query(False, alias="all"),
+              db: Session = Depends(get_db), user: CurrentUser = Depends(get_current_user)):
+    """Number of public problems raised around a point, by priority colour. all=true counts every problem everywhere."""
+    geo = "" if all_ else "and ST_DWithin(r.location, ST_SetSRID(ST_MakePoint(:lon,:lat),4326)::geography, :rad)"
+    rows = db.execute(text(f"""select lvl, count(*) from (
+          select {LEVEL.format(p=PRIO)} as lvl {FEED_FROM} where {FEED_WHERE} and {VIEWER_FILTER} {geo}) x group by lvl"""),
         {"lat": lat, "lon": lon, "rad": radius_m, "u": user.id}).all()
     n = {k: 0 for k in ("red", "orange", "green")}
-    for sev, c in rows:
-        n["red" if sev in ("critical", "high") else "orange" if sev == "medium" else "green"] += c
-    return {**n, "total": sum(n.values()), "radius_m": radius_m}
+    for lvl, c in rows:
+        n[lvl] = c
+    return {**n, "total": sum(n.values()), "radius_m": None if all_ else radius_m, "all": all_}
+
+
+@router.get("/suggested")
+def suggested(lat: float | None = Query(default=None, ge=-90, le=90), lon: float | None = Query(default=None, ge=-180, le=180),
+              limit_: int = Query(20, alias="limit", ge=1, le=50), db: Session = Depends(get_db),
+              user: CurrentUser = Depends(get_current_user)):
+    """Problems worth looking at: the highest priority from the last 30 days, near the user when a location is given."""
+    geo = "and ST_DWithin(r.location, ST_SetSRID(ST_MakePoint(:lon,:lat),4326)::geography, 50000)" if lat is not None and lon is not None else ""
+    return list(db.execute(text(f"""select {PUBLIC_COLS} {FEED_FROM}
+        where {FEED_WHERE} and {VIEWER_FILTER} and r.created_at > now() - interval '30 days' {geo}
+        order by priority_score desc, r.created_at desc limit :l"""),
+        {"lat": lat, "lon": lon, "l": limit_, "u": user.id}).mappings().all())
+
+
+@router.get("/search")
+def search(q: str = Query(min_length=2, max_length=80), limit_: int = Query(30, alias="limit", ge=1, le=50),
+           db: Session = Depends(get_db), user: CurrentUser = Depends(get_current_user)):
+    """Looks for the words in the caption, category, report number, city, district and street."""
+    term = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    if len(term) < 2:
+        return []
+    return list(db.execute(text(f"""select {PUBLIC_COLS} {FEED_FROM} left join report_locations rl on rl.report_id = r.id
+        where {FEED_WHERE} and {VIEWER_FILTER} and (
+              coalesce(r.edited_caption, r.ai_caption, r.description, '') ilike :p escape '\\'
+           or coalesce(r.category, '') ilike :p escape '\\' or r.report_number ilike :p escape '\\'
+           or coalesce(rl.city, '') ilike :p escape '\\' or coalesce(rl.district, '') ilike :p escape '\\'
+           or coalesce(rl.ward, '') ilike :p escape '\\')
+        order by priority_score desc, r.created_at desc limit :l"""),
+        {"p": f"%{term}%", "l": limit_, "u": user.id}).mappings().all())
+
+
+@router.get("/reposts")
+def my_reposts(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    return list(db.execute(text(f"""select {PUBLIC_COLS} from report_reposts x join reports r on r.id = x.report_id
+        join profiles p on p.id = r.user_id left join publishing_preferences pp on pp.report_id = r.id
+        where x.user_id = :u and {FEED_WHERE} and {VIEWER_FILTER} order by x.created_at desc limit 100"""), {"u": user.id}).mappings().all())
 
 
 @router.get("/mine")
@@ -203,6 +253,57 @@ def saved(user: CurrentUser = Depends(get_current_user), db: Session = Depends(g
     return list(db.execute(text(f"""select {PUBLIC_COLS} from saved_reports s join reports r on r.id = s.report_id
         join profiles p on p.id = r.user_id left join publishing_preferences pp on pp.report_id = r.id
         where s.user_id = :u and {FEED_WHERE} and {VIEWER_FILTER} order by s.created_at desc"""), {"u": user.id}).mappings().all())
+
+
+class VoteIn(BaseModel):
+    value: Literal[-1, 0, 1]
+
+
+def _engagement(db: Session, rid, user_id: str) -> dict:
+    return dict(db.execute(text("""select
+        (select count(*) from report_votes where report_id = :r and value = 1) as upvotes,
+        (select count(*) from report_votes where report_id = :r and value = -1) as downvotes,
+        (select count(*) from report_reposts where report_id = :r) as repost_count,
+        coalesce((select value from report_votes where report_id = :r and user_id = :u), 0) as my_vote,
+        exists(select 1 from report_reposts where report_id = :r and user_id = :u) as my_repost"""),
+        {"r": rid, "u": user_id}).mappings().one())
+
+
+def _engageable(db: Session, report_number: str, user_id: str):
+    """A report the user may see (their own included): returns its id."""
+    row = db.execute(text(f"""select r.id, r.user_id from reports r left join publishing_preferences pp on pp.report_id = r.id
+        where r.report_number = :n and {FEED_WHERE} and {VIEWER_FILTER}"""), {"n": report_number, "u": user_id}).mappings().first()
+    if not row:
+        raise HTTPException(404, "Report not found")
+    return row["id"]
+
+
+@router.post("/{report_id}/vote", dependencies=[Depends(limit("vote", 200, 3600))])
+def vote(report_id: str, body: VoteIn, user: CurrentUser = Depends(active_user), db: Session = Depends(get_db)):
+    rid = _engageable(db, report_id, user.id)
+    if body.value == 0:
+        db.execute(text("delete from report_votes where report_id = :r and user_id = :u"), {"r": rid, "u": user.id})
+    else:
+        db.execute(text("""insert into report_votes (report_id, user_id, value) values (:r, :u, :v)
+            on conflict (report_id, user_id) do update set value = :v, created_at = now()"""), {"r": rid, "u": user.id, "v": body.value})
+    db.commit()
+    return _engagement(db, rid, user.id)
+
+
+@router.post("/{report_id}/repost", dependencies=[Depends(limit("repost", 100, 3600))])
+def repost(report_id: str, user: CurrentUser = Depends(active_user), db: Session = Depends(get_db)):
+    rid = _engageable(db, report_id, user.id)
+    db.execute(text("insert into report_reposts (report_id, user_id) values (:r, :u) on conflict do nothing"), {"r": rid, "u": user.id})
+    db.commit()
+    return _engagement(db, rid, user.id)
+
+
+@router.delete("/{report_id}/repost")
+def unrepost(report_id: str, user: CurrentUser = Depends(active_user), db: Session = Depends(get_db)):
+    rid = _visible(db, report_id, user.id)
+    db.execute(text("delete from report_reposts where report_id = :r and user_id = :u"), {"r": rid, "u": user.id})
+    db.commit()
+    return _engagement(db, rid, user.id)
 
 
 @router.get("/{report_id}")

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Image, Linking, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { api } from '../api';
+import { postOnX } from '../x';
 import { c } from '../theme';
 import { Header } from '../components/Header';
 import { SEV, STATUS_LABEL, ago } from '../components/FeedCard';
 import { useNav } from '../nav';
 import { ReportSheet, Target } from '../components/ReportSheet';
+import { Engage } from '../components/Engage';
 
 const STEPS: [string, string][] = [['submitted', 'Submitted'], ['published', 'Published'], ['verified', 'Verified'], ['action_in_progress', 'Action in progress'], ['resolved', 'Resolved']];
 function stepIndex(status: string) {
@@ -93,9 +95,11 @@ export default function ReportDetails({ reportId }: { reportId: string }) {
             ))}
           </View>
         )}
+        <Engage r={r} />
         <View style={{ flexDirection: 'row', gap: 20, marginVertical: 14 }}>
           <Text onPress={toggleSave} style={{ color: c.green, fontWeight: '600' }}>{saved ? 'Saved ✓' : 'Save'}</Text>
           <Text onPress={() => Share.share({ message: `${r.caption}\n${base}/r/${r.report_number}` })} style={{ color: c.green, fontWeight: '600' }}>Share</Text>
+          {r.identity_mode !== 'anonymous' && <Text onPress={() => postOnX(r).catch(() => Alert.alert('X', 'Could not open X on this phone.'))} style={{ color: c.green, fontWeight: '600' }}>Post on X</Text>}
           {r.is_mine && <Text onPress={remove} style={{ color: c.red, fontWeight: '600' }}>Delete</Text>}
           {!r.is_mine && <Text onPress={() => setTarget({ kind: 'reports', id: reportId, canBlock: r.can_block })} style={{ color: c.red, fontWeight: '600' }}>Report / Block</Text>}
         </View>

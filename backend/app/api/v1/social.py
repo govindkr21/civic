@@ -52,7 +52,9 @@ def callback(code: str = Query(""), state: str = Query(""), error: str | None = 
     try:
         tok = x_provider.exchange_code(code, verifier)
         me = x_provider.whoami(tok["access_token"])
-    except Exception:
+    except Exception as e:
+        # The reason goes to the server log (never the tokens) so a failed connection can be diagnosed.
+        print(f"X connect failed: {type(e).__name__}: {e}", flush=True)
         return go("x-error")
     account = {"u": str(row["user_id"]), "x": me["id"], "h": me.get("username"), "a": tok["access_token"],
                "r": tok.get("refresh_token"), "e": tok["expires_at"].isoformat()}

@@ -4,11 +4,15 @@ import { supabase } from './supabase';
 
 WebBrowser.maybeCompleteAuthSession();
 
-/** Google sign-in through Supabase. Needs the one-time setup in docs/google-signin-setup.md */
-export async function signInWithGoogle(): Promise<void> {
+/** Sign-in through Supabase with Google or X. Each provider needs its one-time setup in the Supabase dashboard. */
+export const signInWithGoogle = () => signInWith('google');
+export const signInWithX = () => signInWith('x');
+
+async function signInWith(provider: 'google' | 'x'): Promise<void> {
+  const name = provider === 'x' ? 'X' : 'Google';
   const redirectTo = Linking.createURL('auth-callback');
   const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: 'google',
+    provider,
     options: { redirectTo, skipBrowserRedirect: true },
   });
   if (error) throw error;
@@ -18,7 +22,7 @@ export async function signInWithGoogle(): Promise<void> {
   const params = new URLSearchParams(frag);
   const access_token = params.get('access_token');
   const refresh_token = params.get('refresh_token');
-  if (!access_token || !refresh_token) throw new Error(params.get('error_description')?.replace(/\+/g, ' ') || 'Google sign-in was not completed');
+  if (!access_token || !refresh_token) throw new Error(params.get('error_description')?.replace(/\+/g, ' ') || `${name} sign-in was not completed`);
   const { error: e2 } = await supabase.auth.setSession({ access_token, refresh_token });
   if (e2) throw e2;
 }

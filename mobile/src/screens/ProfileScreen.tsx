@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Linking, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { api, uploadImage } from '../api';
 import { supabase } from '../supabase';
 import { c } from '../theme';
@@ -114,8 +114,19 @@ export default function ProfileScreen() {
           Every anonymous report uses a fresh random alias (such as Citizen_4821), so your reports cannot be linked together or traced to your real name.
         </Text>
       </View>
-      <Row icon="document-text-outline" title="My Reports" sub="Track verification and department action" onPress={() => go('myReports')}
-        right={<Text style={{ color: c.green, fontWeight: '700' }}>{count}</Text>} />
+      <View style={{ flexDirection: 'row', marginHorizontal: 16, marginBottom: 12 }}>
+        <TouchableOpacity onPress={() => go('report')} activeOpacity={0.85} style={{ flex: 1, marginRight: 8, paddingVertical: 22, paddingHorizontal: 12, borderRadius: 16, backgroundColor: c.green, alignItems: 'center' }}>
+          <Ionicons name="camera" size={34} color="#fff" />
+          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16, marginTop: 8 }}>New report</Text>
+          <Text style={{ color: '#E6F4EA', marginTop: 2, fontSize: 12, textAlign: 'center' }}>Photo a problem</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => go('myReports')} activeOpacity={0.85} style={{ flex: 1, marginLeft: 8, paddingVertical: 22, paddingHorizontal: 12, borderRadius: 16, borderWidth: 2, borderColor: c.green, backgroundColor: c.greenSoft, alignItems: 'center' }}>
+          <Ionicons name="document-text" size={34} color={c.green} />
+          <Text style={{ color: c.green, fontWeight: '800', fontSize: 16, marginTop: 8 }}>My reports · {count}</Text>
+          <Text style={{ color: c.muted, marginTop: 2, fontSize: 12, textAlign: 'center' }}>Track status and X posts</Text>
+        </TouchableOpacity>
+      </View>
+      <Row icon="repeat-outline" title="My Reposts" sub="Problems you reposted" onPress={() => go('reposts')} />
       <Row icon="bookmark-outline" title="Saved Reports" sub="Bookmarked local issues" onPress={() => go('saved')} />
       <Row icon="logo-twitter" title="X (Twitter) account" sub={xAcct ? `Connected as @${xAcct.handle} — tap to disconnect` : 'Connect to publish public reports from your account'} onPress={toggleX} />
       <Section t="NOTIFICATION PREFERENCES" />

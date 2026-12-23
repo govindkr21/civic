@@ -3,7 +3,7 @@ import json
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.ai.provider import fetch_image, get_provider
+from app.ai.provider import fetch_images, get_provider
 from app.services import notification_service as notify
 
 SEV_PRIORITY = {"critical": "critical", "high": "high", "medium": "normal", "low": "low"}
@@ -24,7 +24,7 @@ def run_ai_for_report(db: Session, report_id: str) -> None:
           from reports r where id = :i"""), {"i": report_id}).mappings().one()
     urls = db.execute(text("select media_url from report_media where report_id = :i order by created_at limit 3"), {"i": report_id}).scalars().all()
     provider = get_provider()
-    imgs = [b for b in (fetch_image(u) for u in urls) if b]
+    imgs = fetch_images(list(urls))
     out = provider.analyze(imgs, rep["description"], rep["category"], rep["lat"], rep["lon"], rep["captured_at"].isoformat(), rep["place"])
 
     dup = find_duplicate(db, report_id, out.get("category"))

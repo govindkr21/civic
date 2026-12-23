@@ -35,9 +35,9 @@ export default function AIPreview({ reportId }: { reportId: string }) {
           <ActivityIndicator size="large" color={c.green} />
           <Text style={{ marginTop: 16, fontWeight: '700' }}>AI is preparing your report…</Text>
           <Text style={{ color: c.muted, marginTop: 6, textAlign: 'center' }}>
-            {waited > 12 ? 'This is taking longer than usual. You can continue now; the report is saved.' : 'Your report is saved. You can leave this screen and come back from My Reports.'}
+            {waited > 2 ? 'You do not have to wait. Your report is saved: post it now and the AI caption will not hold you up.' : 'Your report is saved. You can leave this screen and come back from My Reports.'}
           </Text>
-          {waited > 12 && <PrimaryButton label="Continue without AI" onPress={() => go('publish', { reportId, caption: '' }, true)} />}
+          {waited > 2 && <PrimaryButton label="Post now, without waiting for AI" onPress={() => go('publish', { reportId, caption: '' }, true)} />}
         </View>
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16 }}>
@@ -49,6 +49,7 @@ export default function AIPreview({ reportId }: { reportId: string }) {
             {res?.duplicate_flag && <Pill t="Possible duplicate nearby" warn />}
             {res?.review_required && <Pill t="Needs moderator review" warn />}
           </View>
+          {(res?.civic_relevance === 'none' || res?.civic_relevance === 'low') && <Text style={{ color: c.red, fontWeight: '700', marginBottom: 8 }}>This does not look like a real civic problem. A moderator will check it before it appears publicly. If it is a real problem, add a clear description or a better photo.</Text>}
           {res?.provider === 'none' && <Text style={{ color: c.amber, marginBottom: 8 }}>AI analysis is not available right now. Your own description is used, and a moderator will review before it appears publicly.</Text>}
           {!!a.image_observations && <Text style={{ color: c.muted, marginBottom: 10 }}>What the AI saw: {a.image_observations}</Text>}
           {!!a.missing_information?.length && <Text style={{ color: c.amber, marginBottom: 10 }}>Missing: {a.missing_information.join('; ')}</Text>}

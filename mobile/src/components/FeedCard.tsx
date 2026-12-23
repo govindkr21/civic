@@ -1,9 +1,10 @@
 import { Image, Linking, Pressable, Share, StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { c } from '../theme';
 import { api } from '../api';
 import { useNav } from '../nav';
 import { thumb } from '../location';
+import { Engage } from './Engage';
 
 export const SEV: Record<string, { label: string; fg: string; bg: string }> = {
   critical: { label: 'CRITICAL', fg: c.red, bg: c.redSoft },
@@ -42,8 +43,8 @@ export function FeedCard({ r }: { r: any }) {
       {r.media_url && <Image source={{ uri: thumb(r.media_url) }} style={s.img} />}
       {!!r.caption && <Text style={s.body}>{r.caption}</Text>}
       <View style={[s.badge, { backgroundColor: c.blueSoft }]}><Text style={[s.badgeTxt, { color: c.muted }]}>{STATUS_LABEL[r.status] || r.status}</Text></View>
+      <Engage r={r} />
       <View style={s.actions}>
-        <Text style={s.act}><Ionicons name="chatbubble-outline" size={15} />  {r.comment_count ?? 0}</Text>
         <Text style={s.act} onPress={() => Share.share({ message: `${r.caption || 'Civic issue'}\n${base}/r/${r.report_number}` })}><Ionicons name="share-social-outline" size={15} />  Share</Text>
         <Text style={s.act} onPress={() => api(`/reports/${r.report_number}/save`, { method: 'POST' }).catch(() => {})}><Ionicons name="bookmark-outline" size={15} />  Save</Text>
         <Text style={[s.act, { color: c.green }]} onPress={() => Linking.openURL(`https://maps.google.com/?q=${r.latitude},${r.longitude}`)}><Ionicons name="location-outline" size={15} />  Location</Text>
@@ -62,6 +63,6 @@ const s = StyleSheet.create({
   title: { fontSize: 18, fontWeight: '700', color: c.text, marginVertical: 4 },
   img: { width: '100%', height: 190, borderRadius: 10, marginVertical: 8, backgroundColor: c.blueSoft },
   body: { color: c.text, lineHeight: 21, marginBottom: 6 },
-  actions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 10 },
+  actions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 },
   act: { color: c.muted, fontSize: 13 },
 });
