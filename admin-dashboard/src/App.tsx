@@ -31,6 +31,8 @@ function Login() {
     <input placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
     <input placeholder="Password" type="password" value={pw} onChange={(e) => setPw(e.target.value)} />
     <button className="a" onClick={async () => { const { error } = await supabase.auth.signInWithPassword({ email, password: pw }); if (error) setErr(error.message); }}>Sign in</button>
+    <p style={{ margin: '14px 0 6px', color: '#667' }}>or</p>
+    <button className="a" onClick={async () => { const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } }); if (error) setErr(error.message); }}>Continue with Google</button>
     <p style={{ color: 'crimson' }}>{err}</p></main>);
 }
 
