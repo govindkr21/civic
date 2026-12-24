@@ -37,6 +37,7 @@ export default function ReportCreate() {
   const [aiNote, setAiNote] = useState('');
   const [generating, setGenerating] = useState(false);
   const [posting, setPosting] = useState(false);
+  const [stage, setStage] = useState('');
   const [identity, setIdentity] = useState<'anonymous' | 'public'>('anonymous');
   const [dest, setDest] = useState<Dest>('cv');
   const idem = useRef(`${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -158,7 +159,7 @@ export default function ReportCreate() {
     while (Date.now() < end) {
       const r = await api(`/reports/${id}/ai-result`);
       if (r.ai_status === 'done' || r.ai_status === 'failed') return r;
-      await new Promise((ok) => setTimeout(ok, 2500));
+      await new Promise((ok) => setTimeout(ok, 1500));
     }
     return null;
   }
@@ -167,7 +168,7 @@ export default function ReportCreate() {
     setGenerating(true); setAiNote('');
     try {
       const id = await ensureReport();
-      const r = await waitForAi(id, 60);
+      const r = await waitForAi(id, 30);
       if (!r) { setAiNote('The AI is taking longer than usual. You can write your own caption and post.'); return; }
       setAiDone(true);
       if (r.caption) setCaption(r.caption);
@@ -189,7 +190,9 @@ export default function ReportCreate() {
         if (!accounts.some((x: any) => x.provider === 'x') && !(await connectXAccount())) throw new Error('Connect your X account to post on X.');
       }
       const id = await ensureReport();
-      if (!aiDone) await waitForAi(id, 12);   // usually enough for a verdict; if not, it is verified in the background
+      setStage('Checking with AI…');
+      if (!aiDone) await waitForAi(id, 20);   // Post waits here: nothing goes live or to X before the AI has checked it
+      setStage('Posting…');
       const body = { identity_mode: ident, civic_feed: dest !== 'x', personal_x: wantsX, official_x_requested: false, caption: caption.trim() || null };
       const r = await api(`/reports/${id}/publishing-preferences`, { method: 'POST', body: JSON.stringify(body) });
       await AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
@@ -204,7 +207,7 @@ export default function ReportCreate() {
           (tab('profile'), go('myReports')); } },
       ]);
     } catch (e: any) { Alert.alert('Could not post', e.message); }
-    finally { setPosting(false); }
+    finally { setPosting(false); setStage(''); }
   }
 
   const locked = !!reportId;
@@ -291,7 +294,7 @@ export default function ReportCreate() {
         <Text style={lbl}>Where do you want to post?</Text>
         {DESTS.map((d) => <DestCard key={d.key} d={d} on={dest === d.key} onPress={() => setDest(d.key)} />)}
         <Pressable onPress={post} disabled={posting || !photos.length} style={[gen, { marginTop: 14, backgroundColor: DARK }, (posting || !photos.length) && { opacity: 0.5 }]}>
-          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{posting ? 'Posting…' : 'Post'}</Text>
+          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{posting ? (stage || 'Posting…') : 'Post'}</Text>
         </Pressable>
       </ScrollView>
     </View>

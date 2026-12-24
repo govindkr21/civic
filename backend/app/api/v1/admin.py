@@ -142,6 +142,10 @@ def approve_feed(report_id: str, user: CurrentUser = Depends(staff), db: Session
         raise HTTPException(404, "No flagged report with that id")
     db.execute(text("insert into report_updates (report_id, kind, message) values (:r,'published','Approved by a moderator and published')"), {"r": r["id"]})
     audit(db, user.id, "approve_feed", "report", r["id"])
+    notify.create(db, r["user_id"], "ai_ready", "Your report is live", "An admin approved it and it is now visible to people nearby.", r["id"])
+    pp = db.execute(text("select personal_x from publishing_preferences where report_id = :r"), {"r": r["id"]}).mappings().first()
+    if pp and pp["personal_x"]:   # the user asked for X too: it goes out only now that an admin has approved it
+        enqueue_job(db, str(r["id"]), "personal_x", r["user_id"], None, publishing_service.compose_text(db, str(r["id"]), False))
     db.commit()
     return {"status": "published"}
 

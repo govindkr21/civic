@@ -1,7 +1,7 @@
 """Decides what happens to a report once the AI has looked at it.
 
-A report is never shown on the feed before this check. Clearly not a civic problem => rejected.
-Doubtful or AI unavailable => held for a moderator. Otherwise => published."""
+A report is never shown on the feed, or posted to the user's X, before this check.
+Verified as a civic problem => published. Anything else (not civic, doubtful, AI unavailable) => held for an admin to review."""
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -12,7 +12,7 @@ DRAFT = ("submitted", "ai_prepared", "ai_failed")
 
 def decide(relevance: str | None, review_required: bool, evidence: str | None) -> str:
     if relevance == "none":
-        return "rejected"
+        return "flagged_for_review"   # not a civic issue: not posted, and sent to an admin
     if review_required or relevance in ("low", "unknown", None) or evidence == "insufficient":
         return "flagged_for_review"
     return "published"
@@ -27,24 +27,25 @@ def finalize(db: Session, report_id) -> str | None:
         return None
     ai = db.execute(text("""select civic_relevance, review_required, evidence_quality from ai_verification_results
         where report_id = :r order by created_at desc limit 1"""), {"r": report_id}).mappings().first()
+    not_civic = False
     if rep["ai_status"] == "failed" or (ai is None and rep["status"] == "ai_failed"):
         new = "flagged_for_review"
     elif ai is None:
         return "verifying"
     else:
         new = decide(ai["civic_relevance"], bool(ai["review_required"]), ai["evidence_quality"])
+        not_civic = ai["civic_relevance"] == "none"
 
     db.execute(text("update reports set status = :s where id = :i"), {"s": new, "i": report_id})
     if new == "published":
         msg = "Verified as a civic problem and published to the Civic Vigilance feed" if rep["civic_feed"] else "Verified as a civic problem"
         title, body = "Your report is live", "It was verified as a civic problem and is now visible to people nearby."
-    elif new == "rejected":
-        msg = "Not published: the AI could not recognise a civic problem in this report"
-        title, body = "Your report was not published", "The AI could not recognise a civic problem in the photo. Add a clear photo of the problem and try again."
-        db.execute(text("update official_publish_requests set status = 'cancelled' where report_id = :r and status not in ('rejected','failed','cancelled')"), {"r": report_id})
+    elif not_civic:
+        msg = "Not posted: the AI did not recognise a civic problem. Sent to an admin to review"
+        title, body = "Not posted yet", "The AI did not recognise a civic problem here, so it was not posted. An admin will review it."
     else:
-        msg = "Held for a moderator to check before it appears publicly"
-        title, body = "Your report is being reviewed", "A moderator will check it before it appears on the feed."
+        msg = "Held for an admin to check before it appears publicly"
+        title, body = "Your report is being reviewed", "An admin will check it before it appears on the feed or your X account."
     db.execute(text("insert into report_updates (report_id, kind, message) values (:r, :k, :m)"), {"r": report_id, "k": new, "m": msg})
     notify.create(db, rep["user_id"], "ai_ready", title, body, report_id)
     if new == "published" and rep["personal_x"]:
