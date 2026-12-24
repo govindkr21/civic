@@ -63,6 +63,11 @@ export async function isAlertsOn(): Promise<boolean> {
 
 /** Call only after the user has agreed on the disclosure screen. Returns a short reason when it could not be turned on. */
 export async function turnAlertsOn(): Promise<string | null> {
+  try { return await turnOn(); }
+  catch { return 'Background alerts work only in the installed Civic Vigilance app, not in Expo Go. Install the APK to use them.'; }
+}
+
+async function turnOn(): Promise<string | null> {
   const fg = await Location.requestForegroundPermissionsAsync();
   if (fg.status !== 'granted') return 'Location permission was not allowed.';
   const bg = await Location.requestBackgroundPermissionsAsync();
