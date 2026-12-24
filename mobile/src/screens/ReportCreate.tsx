@@ -174,6 +174,7 @@ export default function ReportCreate() {
       setAiDone(true);
       const ok = r.ai_status === 'done' && r.result && r.result.civic_relevance !== 'none' && !r.result.review_required && r.result.evidence_quality !== 'insufficient';
       setCivic(ok ? 'yes' : 'no');
+      if (!ok) setDest('cv');   // not cleared by the AI: X is blocked, only Civic Vigilance (after admin review)
       if (r.caption) setCaption(r.caption);
       setTags({ authorities: r.authorities || [], hashtags: (r.result?.analysis?.suggested_tags || []).slice(0, 4) });
       if (r.result?.provider === 'none') setAiNote('AI is not configured, so your own text is used and a moderator reviews it before it goes public.');
@@ -294,7 +295,11 @@ export default function ReportCreate() {
         {dest !== 'cv' && <Text style={{ color: c.muted, fontSize: 12, marginTop: 6 }}>Posting from your own X account always shows your public name.</Text>}
 
         <Text style={lbl}>Where do you want to post?</Text>
-        {DESTS.map((d) => <DestCard key={d.key} d={d} on={dest === d.key} onPress={() => setDest(d.key)} />)}
+        {DESTS.map((d) => {
+          const blocked = civic === 'no' && d.key !== 'cv';
+          return <View key={d.key} style={blocked ? { opacity: 0.35 } : undefined}><DestCard d={d} on={dest === d.key} onPress={() => { if (!blocked) setDest(d.key); }} /></View>;
+        })}
+        {civic === 'no' && <Text style={{ color: c.amber, fontSize: 12, marginTop: 6 }}>Posting on X is blocked for this photo because the AI did not recognise a civic problem. It can only go to Civic Vigilance, after an admin reviews it.</Text>}
         <Pressable onPress={post} disabled={posting || !photos.length || !canPost} style={[gen, { marginTop: 14, backgroundColor: DARK }, (posting || !photos.length || !canPost) && { opacity: 0.5 }]}>
           <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{posting ? 'Posting…' : civic === 'no' ? 'Post for admin review' : 'Post'}</Text>
         </Pressable>

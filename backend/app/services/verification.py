@@ -37,6 +37,10 @@ def finalize(db: Session, report_id) -> str | None:
         not_civic = ai["civic_relevance"] == "none"
 
     db.execute(text("update reports set status = :s where id = :i"), {"s": new, "i": report_id})
+    if new != "published":
+        # Anything the AI did not clear is never sent to the owner's X account, not even after admin approval.
+        db.execute(text("update publishing_preferences set personal_x = false, civic_feed = true where report_id = :i"), {"i": report_id})
+        rep = {**rep, "personal_x": False}
     if new == "published":
         msg = "Verified as a civic problem and published to the Civic Vigilance feed" if rep["civic_feed"] else "Verified as a civic problem"
         title, body = "Your report is live", "It was verified as a civic problem and is now visible to people nearby."
