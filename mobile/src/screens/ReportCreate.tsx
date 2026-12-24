@@ -35,6 +35,7 @@ export default function ReportCreate() {
   const [reportId, setReportId] = useState<string | null>(null);
   const [aiDone, setAiDone] = useState(false);
   const [aiNote, setAiNote] = useState('');
+  const [civic, setCivic] = useState<'yes' | 'no' | null>(null);
   const [generating, setGenerating] = useState(false);
   const [posting, setPosting] = useState(false);
   const [stage, setStage] = useState('');
@@ -120,7 +121,7 @@ export default function ReportCreate() {
   }, [hydrated, photos, caption, identity, dest, reportId]);
   const discardDraft = () => Alert.alert('Discard draft?', 'The photos and text of this report will be removed.', [
     { text: 'Keep', style: 'cancel' },
-    { text: 'Discard', style: 'destructive', onPress: async () => { await AsyncStorage.removeItem(DRAFT_KEY).catch(() => {}); setPhotos([]); setCaption(''); setReportId(null); setAiDone(false); setDraftNote(false); idem.current = `${Date.now()}-${Math.random().toString(36).slice(2)}`; takePhoto(true); } },
+    { text: 'Discard', style: 'destructive', onPress: async () => { await AsyncStorage.removeItem(DRAFT_KEY).catch(() => {}); setPhotos([]); setCaption(''); setReportId(null); setAiDone(false); setCivic(null); setDraftNote(false); idem.current = `${Date.now()}-${Math.random().toString(36).slice(2)}`; takePhoto(true); } },
   ]);
 
   async function fromGallery() {
@@ -171,16 +172,19 @@ export default function ReportCreate() {
       const r = await waitForAi(id, 30);
       if (!r) { setAiNote('The AI is taking longer than usual. You can write your own caption and post.'); return; }
       setAiDone(true);
+      const ok = r.ai_status === 'done' && r.result && r.result.civic_relevance !== 'none' && !r.result.review_required && r.result.evidence_quality !== 'insufficient';
+      setCivic(ok ? 'yes' : 'no');
       if (r.caption) setCaption(r.caption);
       setTags({ authorities: r.authorities || [], hashtags: (r.result?.analysis?.suggested_tags || []).slice(0, 4) });
       if (r.result?.provider === 'none') setAiNote('AI is not configured, so your own text is used and a moderator reviews it before it goes public.');
+      else if (!ok) setAiNote(r.ai_status === 'failed' ? 'The AI check could not finish. You can post, but an admin will review it first.' : 'The AI could not see a clear civic problem in this photo. You can still post, but it will go to an admin for review and will not appear on the feed or X until approved.');
       else if (!r.authorities?.length) setAiNote('No verified authority was found for this area yet, so nobody was tagged.');
     } catch (e: any) { Alert.alert('Could not generate', e.message); }
     finally { setGenerating(false); }
   }
 
   async function post() {
-    if (!photos.length) return;
+    if (!photos.length || !aiDone) return;   // Post unlocks only after Generate has let the AI check the photo
     setPosting(true);
     try {
       const wantsX = dest !== 'cv';
@@ -190,9 +194,6 @@ export default function ReportCreate() {
         if (!accounts.some((x: any) => x.provider === 'x') && !(await connectXAccount())) throw new Error('Connect your X account to post on X.');
       }
       const id = await ensureReport();
-      setStage('Checking with AI…');
-      if (!aiDone) await waitForAi(id, 20);   // Post waits here: nothing goes live or to X before the AI has checked it
-      setStage('Posting…');
       const body = { identity_mode: ident, civic_feed: dest !== 'x', personal_x: wantsX, official_x_requested: false, caption: caption.trim() || null };
       const r = await api(`/reports/${id}/publishing-preferences`, { method: 'POST', body: JSON.stringify(body) });
       await AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
@@ -293,9 +294,10 @@ export default function ReportCreate() {
 
         <Text style={lbl}>Where do you want to post?</Text>
         {DESTS.map((d) => <DestCard key={d.key} d={d} on={dest === d.key} onPress={() => setDest(d.key)} />)}
-        <Pressable onPress={post} disabled={posting || !photos.length} style={[gen, { marginTop: 14, backgroundColor: DARK }, (posting || !photos.length) && { opacity: 0.5 }]}>
-          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{posting ? (stage || 'Posting…') : 'Post'}</Text>
+        <Pressable onPress={post} disabled={posting || !photos.length || !aiDone} style={[gen, { marginTop: 14, backgroundColor: DARK }, (posting || !photos.length || !aiDone) && { opacity: 0.5 }]}>
+          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{posting ? 'Posting…' : civic === 'no' ? 'Post for admin review' : 'Post'}</Text>
         </Pressable>
+        {!aiDone && !!photos.length && <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center', marginTop: 8 }}>Tap “Generate caption & tag authorities” first. The AI checks your photo (about 5 seconds), then you can post.</Text>}
       </ScrollView>
     </View>
   );
