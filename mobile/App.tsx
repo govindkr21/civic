@@ -13,7 +13,8 @@ import ProfileScreen from './src/screens/ProfileScreen';
 import Placeholder from './src/screens/Placeholder';
 import AuthScreen from './src/screens/AuthScreen';
 import SetupProfile from './src/screens/SetupProfile';
-import { TabBar } from './src/components/TabBar';
+import { TabBar, TABS } from './src/components/TabBar';
+import { Slide } from './src/components/Slide';
 import * as ExpoNotifications from 'expo-notifications';
 import { api } from './src/api';
 import { Nav, NavCtx } from './src/nav';
@@ -63,7 +64,9 @@ function Shell() {
   if (profile === undefined) return <ActivityIndicator style={{ marginTop: 80 }} />;
   if (profile && !profile.username) return <SetupProfile initialName={profile.display_name} onDone={loadProfile} />;
   const top = stack[stack.length - 1];
-  const body = top ? renderScreen(top) : (
+  // Pushed screens count as "further right" than any tab, so they slide in from the right and back out to the left.
+  const order = top ? 100 + stack.length : Math.max(0, TABS.findIndex((t) => t.key === tab));
+  const body = top ? <Slide k={`s${stack.length}${top.name}`} order={order}>{renderScreen(top)}</Slide> : (
     <>
       {tab !== 'explore' && tab !== 'search' && (
         <View style={s.header}>
@@ -74,12 +77,12 @@ function Shell() {
           </Pressable>
         </View>
       )}
-      <View style={{ flex: 1 }}>
+      <Slide k={`t${tab}`} order={order}>
         {tab === 'home' && <HomeScreen />}
         {tab === 'explore' && <Explore />}
         {tab === 'search' && <SearchScreen />}
         {tab === 'profile' && <ProfileScreen />}
-      </View>
+      </Slide>
       <TabBar active={tab} onChange={(k) => (k === 'report' ? nav.go('report') : nav.tab(k))} />
     </>
   );
@@ -92,6 +95,7 @@ function renderScreen(sc: Screen) {
     case 'publish': return <PublishScreen reportId={sc.params.reportId} caption={sc.params.caption} />;
     case 'details': return <ReportDetails reportId={sc.params.reportId} />;
     case 'report': return <ReportCreate />;
+    case 'map': return <Explore focus={sc.params} />;
     case 'notifications': return <Notifications />;
     case 'saved': return <MyReports saved />;
     case 'reposts': return <MyReports reposts />;

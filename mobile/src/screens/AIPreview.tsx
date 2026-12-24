@@ -3,6 +3,8 @@ import { ActivityIndicator, ScrollView, Text, TextInput, View } from 'react-nati
 import { api } from '../api';
 import { useNav } from '../nav';
 import { c } from '../theme';
+
+const DARK = '#262626';   // the report flow is kept plain black and grey
 import { Header, PrimaryButton } from '../components/Header';
 
 export default function AIPreview({ reportId }: { reportId: string }) {
@@ -32,7 +34,7 @@ export default function AIPreview({ reportId }: { reportId: string }) {
       <Header title="Review your report" />
       {!ai ? (
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 30 }}>
-          <ActivityIndicator size="large" color={c.green} />
+          <ActivityIndicator size="large" color={DARK} />
           <Text style={{ marginTop: 16, fontWeight: '700' }}>AI is preparing your report…</Text>
           <Text style={{ color: c.muted, marginTop: 6, textAlign: 'center' }}>
             {waited > 2 ? 'You do not have to wait. Your report is saved: post it now and the AI caption will not hold you up.' : 'Your report is saved. You can leave this screen and come back from My Reports.'}
@@ -64,5 +66,5 @@ export default function AIPreview({ reportId }: { reportId: string }) {
   );
 }
 const Pill = ({ t, warn }: { t: string; warn?: boolean }) => (
-  <Text style={{ backgroundColor: warn ? c.amberSoft : c.greenSoft, color: warn ? c.amber : c.green, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, fontSize: 12, fontWeight: '600', overflow: 'hidden' }}>{t}</Text>
+  <Text style={{ backgroundColor: warn ? c.amberSoft : '#F2F2F2', color: warn ? c.amber : DARK, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, fontSize: 12, fontWeight: '600', overflow: 'hidden' }}>{t}</Text>
 );

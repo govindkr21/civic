@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { WebView as RNWebView } from 'react-native-webview';
 import { api } from '../api';
 import { quickPosition } from '../location';
@@ -27,22 +28,27 @@ function post(o){window.ReactNativeWebView.postMessage(JSON.stringify(o))}
 if(!window.L){document.getElementById('err').style.display='block';post({t:'failed'})}else{
 var map=L.map('m',{zoomControl:false}).setView([20.59,78.96],5);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
-var layer=L.layerGroup().addTo(map),me=null,tm;
+var layer=L.layerGroup().addTo(map),me=null,tm,focusId=null;
 function emit(){var b=map.getBounds();post({t:'bounds',n:b.getNorth(),s:b.getSouth(),e:b.getEast(),w:b.getWest()})}
 map.on('moveend',function(){clearTimeout(tm);tm=setTimeout(emit,350)});
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 window.setMarkers=function(list){layer.clearLayers();list.forEach(function(m){
- var mk=L.circleMarker([m.lat,m.lon],{radius:9,color:'#fff',weight:2,fillColor:m.c,fillOpacity:.95}).addTo(layer);
+ var f=m.id===focusId;
+ var mk=L.circleMarker([m.lat,m.lon],{radius:f?13:9,color:f?'#1695D8':'#fff',weight:f?4:2,fillColor:m.c,fillOpacity:.95}).addTo(layer);
  var el=document.createElement('div');el.innerHTML='<b>'+esc(m.title)+'</b><br>';
  var a=document.createElement('a');a.textContent='View report';a.href='#';a.onclick=function(e){e.preventDefault();post({t:'open',id:m.id})};
- el.appendChild(a);mk.bindPopup(el)})};
+ el.appendChild(a);mk.bindPopup(el);if(f)mk.openPopup()})};
+window.setFocus=function(id){focusId=id};
 window.flyTo=function(lat,lon,z){map.setView([lat,lon],z)};
 window.setMe=function(lat,lon){if(me)map.removeLayer(me);me=L.circleMarker([lat,lon],{radius:7,color:'#fff',weight:3,fillColor:'#1976D2',fillOpacity:1}).addTo(map)};
 post({t:'ready'});emit();}
 </script></body></html>`;
 
-export default function Explore() {
-  const { go } = useNav();
+type Focus = { lat: number; lon: number; id: string };
+
+/** The map. With `focus` it opens on that one report's spot, with its pin highlighted and a back button. */
+export default function Explore({ focus }: { focus?: Focus }) {
+  const { go, back } = useNav();
   const web = useRef<any>(null);
   const ready = useRef(false);
   const me = useRef<{ lat: number; lon: number } | null>(null);
@@ -55,9 +61,11 @@ export default function Explore() {
 
   const run = (js: string) => web.current?.injectJavaScript(`${js};true;`);
   const showMe = useCallback((zoom: number) => {
-    if (!ready.current || !me.current) return;
+    if (!ready.current) return;
+    if (focus) { run(`window.setFocus(${JSON.stringify(focus.id)});window.flyTo(${Number(focus.lat)},${Number(focus.lon)},17)`); return; }   // opened from a report
+    if (!me.current) return;
     run(`window.setMe(${me.current.lat},${me.current.lon});window.flyTo(${me.current.lat},${me.current.lon},${zoom})`);
-  }, []);
+  }, [focus?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadMarkers = useCallback(async () => {
     const m = bounds.current; if (!m) return;
@@ -72,7 +80,7 @@ export default function Explore() {
   }, []);
 
   const loadStats = useCallback(async () => {
-    const p = me.current; if (!p) return;
+    const p = me.current; if (!p || focus) return;
     const mine = ++statSeq.current;
     try { const d = await api(`/reports/analytics?lat=${p.lat.toFixed(3)}&lon=${p.lon.toFixed(3)}&radius_m=${range === 0 ? 50000 : range * 1000}${range === 0 ? '&all=true' : ''}`); if (mine === statSeq.current) { setStats(d); setNote(''); }  }
     catch (e: any) { setNote(e.message || 'Could not load the numbers.'); }
@@ -108,7 +116,19 @@ export default function Explore() {
 
       {!!note && <Text style={{ position: 'absolute', top: 44, left: 14, right: 14, backgroundColor: '#fff', padding: 8, borderRadius: 10, color: c.muted }}>{note}</Text>}
 
-      <View style={{ position: 'absolute', left: 12, right: 12, bottom: 14, backgroundColor: '#fff', borderRadius: 16, padding: 12, elevation: 6, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6 }}>
+      {focus && (
+        <>
+          <Pressable onPress={back} accessibilityLabel="Back" style={{ position: 'absolute', top: 40, left: 12, width: 42, height: 42, borderRadius: 21, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', elevation: 5, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 4 }}>
+            <Ionicons name="arrow-back" size={22} color={c.text} />
+          </Pressable>
+          <View style={{ position: 'absolute', left: 12, right: 12, bottom: 16, backgroundColor: '#fff', borderRadius: 16, padding: 14, elevation: 6, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6, flexDirection: 'row', alignItems: 'center' }}>
+            <Ionicons name="location" size={22} color={c.green} />
+            <Text style={{ flex: 1, marginLeft: 10, color: c.text, fontWeight: '600' }}>Where this problem was reported</Text>
+            <Pressable onPress={back} style={{ backgroundColor: c.green, paddingHorizontal: 16, paddingVertical: 9, borderRadius: 18 }}><Text style={{ color: '#fff', fontWeight: '700' }}>Done</Text></Pressable>
+          </View>
+        </>
+      )}
+      {!focus && <View style={{ position: 'absolute', left: 12, right: 12, bottom: 14, backgroundColor: '#fff', borderRadius: 16, padding: 12, elevation: 6, shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
           <Text style={{ flex: 1, fontWeight: '800', color: c.text }}>
             {stats ? <Text style={{ color: c.green, fontSize: 20 }}>{stats.total}</Text> : <Text style={{ color: c.muted }}>…</Text>} problems raised {range === 0 ? 'everywhere' : `within ${range} km`}
@@ -123,7 +143,7 @@ export default function Explore() {
           <Stat color={COLOR.orange} n={stats?.orange} label="Needs care" />
           <Stat color={COLOR.green} n={stats?.green} label="Minor" />
         </View>
-      </View>
+      </View>}
     </View>
   );
 }

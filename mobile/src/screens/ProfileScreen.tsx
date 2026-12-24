@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { cloneElement, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Linking, ScrollView, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -9,25 +9,49 @@ import { connectXAccount } from '../x';
 import { useNav } from '../nav';
 import { openPage } from '../web';
 
-function Row({ icon, title, sub, right, onPress }: { icon: any; title: string; sub?: string; right?: any; onPress?: () => void }) {
+function Row({ icon, title, sub, right, onPress, first, danger }: { icon: any; title: string; sub?: string; right?: any; onPress?: () => void; first?: boolean; danger?: boolean }) {
   return (
-    <TouchableOpacity activeOpacity={onPress ? 0.6 : 1} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: c.line }}>
-      <Ionicons name={icon} size={22} color={c.green} style={{ marginRight: 12 }} />
-      <View style={{ flex: 1 }}>
-        <Text style={{ fontWeight: '600', color: c.text }}>{title}</Text>
-        {!!sub && <Text style={{ color: c.muted, marginTop: 2 }}>{sub}</Text>}
+    <TouchableOpacity activeOpacity={onPress ? 0.6 : 1} onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 13, paddingHorizontal: 14, borderTopWidth: first ? 0 : 1, borderTopColor: c.line }}>
+      <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: danger ? c.redSoft : '#F2F2F2', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+        <Ionicons name={icon} size={19} color={danger ? c.red : DARK} />
       </View>
-      {right}
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontWeight: '600', color: danger ? c.red : c.text, fontSize: 15 }}>{title}</Text>
+        {!!sub && <Text style={{ color: c.muted, marginTop: 1, fontSize: 12.5 }}>{sub}</Text>}
+      </View>
+      {right ?? (onPress ? <Ionicons name="chevron-forward" size={18} color="#B0B0B0" /> : null)}
     </TouchableOpacity>
   );
 }
-const Section = ({ t }: { t: string }) => (
-  <Text style={{ padding: 16, paddingBottom: 6, color: c.muted, fontSize: 12, fontWeight: '700', backgroundColor: '#F7F8F9' }}>{t}</Text>
+/** A titled white card holding a group of rows, like LinkedIn's settings. */
+function Card({ title, children }: { title?: string; children: any }) {
+  const kids = (Array.isArray(children) ? children : [children]).filter(Boolean);
+  return (
+    <View style={{ marginHorizontal: 14, marginTop: 14 }}>
+      {!!title && <Text style={{ color: c.muted, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, marginBottom: 6, marginLeft: 4 }}>{title.toUpperCase()}</Text>}
+      <View style={{ backgroundColor: '#fff', borderRadius: 14, borderWidth: 1, borderColor: c.line, overflow: 'hidden' }}>
+        {kids.map((k: any, i: number) => cloneElement(k, { key: i, first: i === 0 }))}
+      </View>
+    </View>
+  );
+}
+const Stat = ({ n, label }: { n?: number; label: string }) => (
+  <View style={{ flex: 1, alignItems: 'center' }}>
+    <Text style={{ fontSize: 17, fontWeight: '700', color: '#262626' }}>{n ?? '–'}</Text>
+    <Text style={{ color: '#262626', fontSize: 13, marginTop: 1 }}>{label}</Text>
+  </View>
 );
+const Btn = ({ label, onPress, last }: { label: string; onPress: () => void; last?: boolean }) => (
+  <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={{ flex: 1, marginRight: last ? 0 : 6, height: 34, borderRadius: 8, backgroundColor: '#EFEFEF', alignItems: 'center', justifyContent: 'center' }}>
+    <Text style={{ color: '#262626', fontWeight: '700', fontSize: 13.5 }}>{label}</Text>
+  </TouchableOpacity>
+);
+
+const DARK = '#262626';   // the profile is kept plain black and grey
 
 export default function ProfileScreen() {
   const [me, setMe] = useState<any>(null);
-  const [count, setCount] = useState(0);
+  const [stats, setStats] = useState<any>(null);
   const { go } = useNav();
   const [xAcct, setXAcct] = useState<any>(null);
   const [editing, setEditing] = useState(false);
@@ -58,7 +82,7 @@ export default function ProfileScreen() {
   }
   useEffect(() => {
     api('/users/me').then(setMe).catch(() => {});
-    api('/reports/mine').then((r) => setCount(r.length)).catch(() => {});
+    api('/users/me/stats').then(setStats).catch(() => {});
     api('/social/accounts').then((a) => setXAcct(a.find((x: any) => x.provider === 'x') || null)).catch(() => {});
   }, []);
 
@@ -76,23 +100,24 @@ export default function ProfileScreen() {
   }
 
   return (
-    <ScrollView>
-      <View style={{ margin: 16, padding: 16, borderWidth: 1, borderColor: c.line, borderRadius: 12 }}>
+    <ScrollView style={{ backgroundColor: '#F5F7F9' }} contentContainerStyle={{ paddingBottom: 30 }}>
+      {/* top of the profile, laid out like Instagram: photo and numbers side by side, then name, then buttons */}
+      <View style={{ backgroundColor: '#fff', paddingHorizontal: 16, paddingTop: 18, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: c.line }}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-          <TouchableOpacity onPress={changePhoto} disabled={saving}>
+          <TouchableOpacity onPress={changePhoto} disabled={saving} accessibilityLabel="Change photo">
             {me?.avatar_url
-              ? <Image source={{ uri: me.avatar_url }} style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: c.line }} />
-              : <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: c.greenSoft, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="person" size={30} color={c.green} /></View>}
-            <View style={{ position: 'absolute', right: -2, bottom: -2, backgroundColor: c.green, borderRadius: 11, padding: 4 }}><Ionicons name="camera" size={12} color="#fff" /></View>
+              ? <Image source={{ uri: me.avatar_url }} style={{ width: 86, height: 86, borderRadius: 43, backgroundColor: c.line }} />
+              : <View style={{ width: 86, height: 86, borderRadius: 43, backgroundColor: '#EFEFEF', alignItems: 'center', justifyContent: 'center' }}><Ionicons name="person" size={40} color="#A8A8A8" /></View>}
+            <View style={{ position: 'absolute', right: 0, bottom: 2, backgroundColor: DARK, borderRadius: 12, padding: 5, borderWidth: 2, borderColor: '#fff' }}><Ionicons name="camera" size={12} color="#fff" /></View>
           </TouchableOpacity>
-          <View style={{ flex: 1, marginLeft: 14 }}>
-            <Text style={{ fontSize: 18, fontWeight: '700', color: c.text }}>{me?.display_name || 'Anonymous Citizen'}</Text>
-            {!!me?.username && <Text style={{ color: c.muted }}>@{me.username}</Text>}
+          <View style={{ flex: 1, flexDirection: 'row', marginLeft: 12 }}>
+            <Stat n={stats?.reports} label="Reports" /><Stat n={stats?.upvotes} label="Upvotes" /><Stat n={stats?.reposts} label="Reposts" />
           </View>
-          {saving ? <ActivityIndicator color={c.green} /> : !editing && <Text onPress={startEdit} style={{ color: c.green, fontWeight: '700' }}>Edit</Text>}
         </View>
+        <Text style={{ fontSize: 14, fontWeight: '700', color: DARK, marginTop: 12 }}>{me?.display_name || 'Anonymous Citizen'}</Text>
+        {!!me?.username && <Text style={{ color: c.muted, fontSize: 13.5, marginTop: 1 }}>@{me.username}</Text>}
         {editing ? (
-          <View style={{ marginTop: 14 }}>
+          <View style={{ marginTop: 10 }}>
             <Text style={lab}>Name</Text>
             <TextInput value={name} onChangeText={setName} maxLength={60} placeholder="Your name" style={inp} />
             <Text style={lab}>Phone</Text>
@@ -100,53 +125,54 @@ export default function ProfileScreen() {
             <Text style={lab}>Email</Text>
             <Text style={{ color: c.muted, paddingVertical: 8 }}>{me?.email}</Text>
             <View style={{ flexDirection: 'row', marginTop: 8 }}>
-              <TouchableOpacity onPress={saveProfile} disabled={saving} style={{ backgroundColor: c.green, borderRadius: 20, paddingHorizontal: 22, paddingVertical: 10, marginRight: 10 }}><Text style={{ color: '#fff', fontWeight: '700' }}>Save</Text></TouchableOpacity>
+              <TouchableOpacity onPress={saveProfile} disabled={saving} style={{ backgroundColor: DARK, borderRadius: 8, paddingHorizontal: 24, paddingVertical: 10, marginRight: 10 }}><Text style={{ color: '#fff', fontWeight: '700' }}>Save</Text></TouchableOpacity>
               <TouchableOpacity onPress={() => setEditing(false)} style={{ paddingHorizontal: 16, paddingVertical: 10 }}><Text style={{ color: c.muted, fontWeight: '600' }}>Cancel</Text></TouchableOpacity>
             </View>
           </View>
         ) : (
-          <View style={{ marginTop: 12 }}>
-            <Text style={{ color: c.text }}>✉️  {me?.email}</Text>
-            <Text style={{ color: me?.phone ? c.text : c.muted, marginTop: 4 }}>📞  {me?.phone || 'Add your phone number'}</Text>
+          <View style={{ marginTop: 4 }}>
+            <Text style={{ color: DARK, fontSize: 13.5 }}>{me?.email}</Text>
+            <Text style={{ color: me?.phone ? DARK : c.muted, fontSize: 13.5, marginTop: 1 }}>{me?.phone || 'Add your phone number'}</Text>
           </View>
         )}
-        <Text style={{ color: c.muted, marginTop: 12, lineHeight: 20, fontSize: 12 }}>
-          Every anonymous report uses a fresh random alias (such as Citizen_4821), so your reports cannot be linked together or traced to your real name.
-        </Text>
+        {saving && <ActivityIndicator color={DARK} style={{ marginTop: 8 }} />}
+        <View style={{ flexDirection: 'row', marginTop: 14 }}>
+          <Btn label="Edit profile" onPress={startEdit} />
+          <Btn label="New report" onPress={() => go('report')} />
+          <Btn label="My reports" onPress={() => go('myReports')} last />
+        </View>
       </View>
-      <View style={{ flexDirection: 'row', marginHorizontal: 16, marginBottom: 12 }}>
-        <TouchableOpacity onPress={() => go('report')} activeOpacity={0.85} style={{ flex: 1, marginRight: 8, paddingVertical: 22, paddingHorizontal: 12, borderRadius: 16, backgroundColor: c.green, alignItems: 'center' }}>
-          <Ionicons name="camera" size={34} color="#fff" />
-          <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16, marginTop: 8 }}>New report</Text>
-          <Text style={{ color: '#E6F4EA', marginTop: 2, fontSize: 12, textAlign: 'center' }}>Photo a problem</Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => go('myReports')} activeOpacity={0.85} style={{ flex: 1, marginLeft: 8, paddingVertical: 22, paddingHorizontal: 12, borderRadius: 16, borderWidth: 2, borderColor: c.green, backgroundColor: c.greenSoft, alignItems: 'center' }}>
-          <Ionicons name="document-text" size={34} color={c.green} />
-          <Text style={{ color: c.green, fontWeight: '800', fontSize: 16, marginTop: 8 }}>My reports · {count}</Text>
-          <Text style={{ color: c.muted, marginTop: 2, fontSize: 12, textAlign: 'center' }}>Track status and X posts</Text>
-        </TouchableOpacity>
-      </View>
-      <Row icon="repeat-outline" title="My Reposts" sub="Problems you reposted" onPress={() => go('reposts')} />
-      <Row icon="bookmark-outline" title="Saved Reports" sub="Bookmarked local issues" onPress={() => go('saved')} />
-      <Row icon="logo-twitter" title="X (Twitter) account" sub={xAcct ? `Connected as @${xAcct.handle} — tap to disconnect` : 'Connect to publish public reports from your account'} onPress={toggleX} />
-      <Section t="NOTIFICATION PREFERENCES" />
-      <Row icon="notifications-outline" title="Report Status Updates" sub="Push when AI screening or publishing finishes"
-        right={<Switch value={me?.notify_status ?? true} disabled={!me} onValueChange={(v) => setPref('notify_status', v)} trackColor={{ true: c.green }} />} />
-      <Row icon="megaphone-outline" title="Official Responses" sub="Push for verification and official updates"
-        right={<Switch value={me?.notify_official ?? true} disabled={!me} onValueChange={(v) => setPref('notify_official', v)} trackColor={{ true: c.green }} />} />
-      <Section t="LOCATION & PRIVACY" />
-      <Row icon="location-outline" title="Location Permission" sub="While using app only · No background tracking" onPress={() => Linking.openSettings()} />
-      <Row icon="shield-checkmark-outline" title="Photo & Coordinate Sanitization" sub="EXIF metadata stripped from public images" />
-      <Row icon="ban-outline" title="Blocked Users" sub="People whose posts you have hidden" onPress={() => go('blocked')} />
-      <Row icon="help-circle-outline" title="Help & Support" onPress={() => openPage('help')} />
-      <Row icon="document-text-outline" title="Terms of Use" onPress={() => openPage('terms')} />
-      <Row icon="document-lock-outline" title="Privacy Policy" onPress={() => openPage('privacy')} />
-      <TouchableOpacity onPress={() => supabase.auth.signOut()} style={{ margin: 16, padding: 14, borderRadius: 24, borderWidth: 1, borderColor: c.line, alignItems: 'center' }}>
-        <Text style={{ fontWeight: '600', color: c.text }}>Log out</Text>
-      </TouchableOpacity>
-      <TouchableOpacity onPress={confirmDelete} style={{ marginHorizontal: 16, marginBottom: 30, padding: 14, borderRadius: 24, backgroundColor: c.redSoft, alignItems: 'center' }}>
-        <Text style={{ fontWeight: '600', color: c.red }}>Delete Account</Text>
-      </TouchableOpacity>
+
+      <Card title="Activity">
+        <Row icon="document-text-outline" title="My reports" sub="Track verification and department action" onPress={() => go('myReports')} right={<Text style={{ color: DARK, fontWeight: '700' }}>{stats?.reports ?? ''}</Text>} />
+        <Row icon="repeat" title="My reposts" sub="Problems you reposted" onPress={() => go('reposts')} right={<Text style={{ color: DARK, fontWeight: '700' }}>{stats?.reposts ?? ''}</Text>} />
+        <Row icon="bookmark-outline" title="Saved reports" sub="Bookmarked local issues" onPress={() => go('saved')} right={<Text style={{ color: DARK, fontWeight: '700' }}>{stats?.saved ?? ''}</Text>} />
+      </Card>
+      <Card title="Connected accounts">
+        <Row icon="logo-twitter" title="X (Twitter)" sub={xAcct ? `Connected as @${xAcct.handle} · tap to disconnect` : 'Connect to post your reports from your own account'} onPress={toggleX}
+          right={<Text style={{ color: xAcct ? DARK : c.muted, fontWeight: '700', fontSize: 13 }}>{xAcct ? 'Connected' : 'Connect'}</Text>} />
+      </Card>
+      <Card title="Notifications">
+        <Row icon="notifications-outline" title="Report status updates" sub="When AI screening or publishing finishes"
+          right={<Switch value={me?.notify_status ?? true} disabled={!me} onValueChange={(v) => setPref('notify_status', v)} trackColor={{ true: DARK }} />} />
+        <Row icon="megaphone-outline" title="Official responses" sub="Verification and official updates"
+          right={<Switch value={me?.notify_official ?? true} disabled={!me} onValueChange={(v) => setPref('notify_official', v)} trackColor={{ true: DARK }} />} />
+      </Card>
+      <Card title="Privacy and help">
+        <Row icon="location-outline" title="Location permission" sub="While using the app only · no background tracking" onPress={() => Linking.openSettings()} />
+        <Row icon="shield-checkmark-outline" title="Photo privacy" sub="Hidden camera data is removed from public photos" />
+        <Row icon="ban-outline" title="Blocked users" sub="People whose posts you have hidden" onPress={() => go('blocked')} />
+        <Row icon="help-circle-outline" title="Help and support" onPress={() => openPage('help')} />
+        <Row icon="document-text-outline" title="Terms of use" onPress={() => openPage('terms')} />
+        <Row icon="lock-closed-outline" title="Privacy policy" onPress={() => openPage('privacy')} />
+      </Card>
+      <Text style={{ color: c.muted, marginHorizontal: 20, marginTop: 12, lineHeight: 18, fontSize: 12 }}>
+        Every anonymous report uses a fresh random alias (such as Citizen_4821), so your reports cannot be linked together or traced to your real name.
+      </Text>
+      <Card>
+        <Row icon="log-out-outline" title="Log out" onPress={() => supabase.auth.signOut()} />
+        <Row icon="trash-outline" title="Delete account" sub="Permanently deletes your account and reports" onPress={confirmDelete} danger />
+      </Card>
     </ScrollView>
   );
 }

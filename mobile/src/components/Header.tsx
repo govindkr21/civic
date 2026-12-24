@@ -16,7 +16,7 @@ export function Header({ title }: { title: string }) {
 export function PrimaryButton({ label, onPress, disabled, busy }: { label: string; onPress: () => void; disabled?: boolean; busy?: boolean }) {
   return (
     <Pressable onPress={onPress} disabled={disabled || busy}
-      style={{ backgroundColor: disabled ? '#9CA3AF' : c.green, padding: 15, borderRadius: 28, alignItems: 'center', marginVertical: 8 }}>
+      style={{ backgroundColor: disabled ? '#9CA3AF' : '#262626', padding: 15, borderRadius: 28, alignItems: 'center', marginVertical: 8 }}>
       <Text style={{ color: '#fff', fontWeight: '700', fontSize: 16 }}>{busy ? 'Please wait…' : label}</Text>
     </Pressable>
   );

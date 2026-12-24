@@ -10,7 +10,7 @@ import { c } from '../theme';
 import { openPage } from '../web';
 
 const { width: W } = Dimensions.get('window');
-const GREEN = '#0F6B4F';
+const GREEN = c.green;
 
 // Deterministic skyline: [width, height] per building
 const BUILDINGS: [number, number][] = [[46, 90], [38, 140], [54, 110], [34, 170], [50, 120], [42, 150], [56, 100], [36, 130], [48, 160], [40, 105]];
@@ -162,7 +162,7 @@ export default function AuthScreen() {
               <View style={s.field}><Ionicons name="at-outline" size={20} color="#6B7280" />
                 <TextInput style={s.input} placeholder="Username" placeholderTextColor="#9CA3AF" autoCapitalize="none" autoCorrect={false}
                   value={username} onChangeText={(t) => setUsername(t.replace(/\s/g, ''))} maxLength={20} /></View>
-              {uStatus && <Text style={{ color: uStatus.ok ? '#0F6B4F' : '#C62828', fontSize: 12, marginTop: -6, marginBottom: 8, marginLeft: 6 }}>{uStatus.ok ? '✓ ' : '✕ '}{uStatus.msg}</Text>}
+              {uStatus && <Text style={{ color: uStatus.ok ? c.green : '#C62828', fontSize: 12, marginTop: -6, marginBottom: 8, marginLeft: 6 }}>{uStatus.ok ? '✓ ' : '✕ '}{uStatus.msg}</Text>}
             </View>
           )}
           <View style={s.field}><Ionicons name={mode === 'login' ? 'person-circle-outline' : 'mail-outline'} size={20} color="#6B7280" />

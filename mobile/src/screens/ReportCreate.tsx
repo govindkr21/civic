@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -8,6 +9,8 @@ import { api, uploadImage } from '../api';
 import { useNav } from '../nav';
 import { connectXAccount } from '../x';
 import { c } from '../theme';
+
+const DARK = '#262626';   // the report flow is kept plain black and grey
 
 type Loc = { lat: number; lon: number; acc: number | null; label: string; place: any };
 type Photo = { uri: string; capturedAt: Date; loc: Loc | null };
@@ -233,20 +236,25 @@ export default function ReportCreate() {
         </ScrollView>
         {!locked && photos.length < 5 && (
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-            <Pressable onPress={() => takePhoto()} style={btn}><Ionicons name="camera-outline" size={18} color={c.green} /><Text style={btnTxt}>Take another picture</Text></Pressable>
-            <Pressable onPress={fromGallery} style={btn}><Ionicons name="images-outline" size={18} color={c.green} /><Text style={btnTxt}>Add from gallery</Text></Pressable>
+            <Pressable onPress={() => takePhoto()} style={btn}><Ionicons name="camera-outline" size={18} color={DARK} /><Text style={btnTxt}>Take another picture</Text></Pressable>
+            <Pressable onPress={fromGallery} style={btn}><Ionicons name="images-outline" size={18} color={DARK} /><Text style={btnTxt}>Add from gallery</Text></Pressable>
           </View>
         )}
         {locked && <Text style={{ color: c.muted, fontSize: 12, marginTop: 8 }}>Photos are locked once the AI starts working on the report.</Text>}
 
-        {/* live location card */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: locError ? c.redSoft : c.greenSoft, borderRadius: 12, padding: 12, marginTop: 14 }}>
-          <Ionicons name="location" size={22} color={locError ? c.red : c.green} />
-          <View style={{ flex: 1, marginLeft: 10 }}>
-            <Text style={{ fontWeight: '700', color: locError ? c.red : c.green }}>{locError ? 'Location unavailable' : '● Live location'}</Text>
-            <Text style={{ color: c.text }}>{locError || loc?.label || 'Finding your location…'}</Text>
-            {!!locError && <Text onPress={startLocation} style={{ color: c.green, fontWeight: '800', marginTop: 6 }}>Retry location</Text>}
-            {loc && !locError && <Text style={{ color: c.muted, fontSize: 12 }}>{loc.lat.toFixed(5)}, {loc.lon.toFixed(5)}{loc.acc != null ? ` · ±${Math.round(loc.acc)} m` : ''}</Text>}
+        {/* live location card, in Google Maps colours */}
+        <View style={{ marginTop: 14, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: '#DADCE0', backgroundColor: '#fff' }}>
+          <LinearGradient colors={['#4285F4', '#EA4335', '#FBBC05', '#34A853']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ height: 4 }} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', padding: 12 }}>
+            <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: locError ? '#FCE8E6' : '#E8F0FE', alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="location-sharp" size={24} color="#EA4335" />
+            </View>
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <Text style={{ fontWeight: '700', color: locError ? '#D93025' : '#188038' }}>{locError ? 'Location unavailable' : '● Live location'}</Text>
+              <Text style={{ color: '#202124', marginTop: 1 }}>{locError || loc?.label || 'Finding your location…'}</Text>
+              {!!locError && <Text onPress={startLocation} style={{ color: '#1A73E8', fontWeight: '800', marginTop: 6 }}>Retry location</Text>}
+              {loc && !locError && <Text style={{ color: '#5F6368', fontSize: 12, marginTop: 1 }}>{loc.lat.toFixed(5)}, {loc.lon.toFixed(5)}{loc.acc != null ? ` · ±${Math.round(loc.acc)} m` : ''}</Text>}
+            </View>
           </View>
         </View>
 
@@ -254,9 +262,11 @@ export default function ReportCreate() {
         <Text style={lbl}>Caption</Text>
         <TextInput value={caption} onChangeText={setCaption} multiline maxLength={280} placeholder="Describe the problem, or let AI write it"
           style={{ borderWidth: 1, borderColor: c.line, borderRadius: 12, padding: 12, minHeight: 90, textAlignVertical: 'top' }} />
-        <Pressable onPress={generate} disabled={generating || !photos.length} style={[gen, (generating || !photos.length) && { opacity: 0.5 }]}>
-          {generating ? <ActivityIndicator color="#fff" /> : <Ionicons name="sparkles" size={18} color="#fff" />}
-          <Text style={{ color: '#fff', fontWeight: '700', marginLeft: 8 }}>{generating ? 'Generating from photo & location…' : aiDone ? 'Regenerate caption & tags' : 'Generate caption & tag authorities'}</Text>
+        <Pressable onPress={generate} disabled={generating || !photos.length} style={[{ marginTop: 10, borderRadius: 26, overflow: 'hidden' }, (generating || !photos.length) && { opacity: 0.5 }]}>
+          <LinearGradient colors={['#4285F4', '#9B72CB', '#EA4335', '#FBBC05', '#34A853']} start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', padding: 14 }}>
+            {generating ? <ActivityIndicator color="#fff" /> : <Ionicons name="sparkles" size={18} color="#fff" />}
+            <Text style={{ color: '#fff', fontWeight: '800', marginLeft: 8, textShadowColor: 'rgba(0,0,0,0.35)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 }}>{generating ? 'Generating from photo & location…' : aiDone ? 'Regenerate caption & tags' : 'Generate caption & tag authorities'}</Text>
+          </LinearGradient>
         </Pressable>
         {!!aiNote && <Text style={{ color: c.amber, marginTop: 8 }}>{aiNote}</Text>}
         {tags.authorities.length > 0 && (
@@ -275,30 +285,52 @@ export default function ReportCreate() {
           {(['anonymous', 'public'] as const).map((m) => {
             const on = (dest !== 'cv' ? 'public' : identity) === m;
             return <Pressable key={m} onPress={() => dest === 'cv' && setIdentity(m)} style={[pick, on && pickOn, dest !== 'cv' && m === 'anonymous' && { opacity: 0.4 }]}>
-              <Text style={{ fontWeight: '700', color: on ? c.green : c.text }}>{m === 'anonymous' ? 'Anonymous' : 'My name'}</Text>
+              <Text style={{ fontWeight: '700', color: on ? DARK : c.text }}>{m === 'anonymous' ? 'Anonymous' : 'My name'}</Text>
               <Text style={{ color: c.muted, fontSize: 12 }}>{m === 'anonymous' ? 'Random alias' : 'Shows your name'}</Text></Pressable>;
           })}
         </View>
         {dest !== 'cv' && <Text style={{ color: c.muted, fontSize: 12, marginTop: 6 }}>Posting from your own X account always shows your public name.</Text>}
 
         <Text style={lbl}>Where do you want to post?</Text>
-        {DESTS.map((d) => (
-          <Pressable key={d.key} onPress={() => setDest(d.key)} style={[pick, { marginBottom: 8 }, dest === d.key && pickOn]}>
-            <Text style={{ fontWeight: '700', color: dest === d.key ? c.green : c.text }}>{d.title}</Text>
-            <Text style={{ color: c.muted, fontSize: 12 }}>{d.sub}</Text>
-          </Pressable>
-        ))}
-        <Pressable onPress={post} disabled={posting || !photos.length} style={[gen, { marginTop: 14, backgroundColor: c.green }, (posting || !photos.length) && { opacity: 0.5 }]}>
+        {DESTS.map((d) => <DestCard key={d.key} d={d} on={dest === d.key} onPress={() => setDest(d.key)} />)}
+        <Pressable onPress={post} disabled={posting || !photos.length} style={[gen, { marginTop: 14, backgroundColor: DARK }, (posting || !photos.length) && { opacity: 0.5 }]}>
           <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{posting ? 'Posting…' : 'Post'}</Text>
         </Pressable>
       </ScrollView>
     </View>
   );
 }
-const btn = { flex: 1, flexDirection: 'row' as const, gap: 6, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: c.green, alignItems: 'center' as const, justifyContent: 'center' as const };
-const btnTxt = { color: c.green, fontWeight: '700' as const, fontSize: 13 };
+const btn = { flex: 1, flexDirection: 'row' as const, gap: 6, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: DARK, alignItems: 'center' as const, justifyContent: 'center' as const };
+const btnTxt = { color: DARK, fontWeight: '700' as const, fontSize: 13 };
 const lbl = { fontWeight: '700' as const, color: c.text, marginTop: 18, marginBottom: 8, fontSize: 15 };
-const gen = { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: '#1D7A5C', padding: 14, borderRadius: 26, marginTop: 10 };
+const gen = { flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, backgroundColor: DARK, padding: 14, borderRadius: 26, marginTop: 10 };
 const pick = { flex: 1, borderWidth: 1.5, borderColor: c.line, borderRadius: 12, padding: 12 };
-const pickOn = { borderColor: c.green, backgroundColor: c.greenSoft };
-const chip = { backgroundColor: c.greenSoft, color: c.green, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, fontSize: 12, fontWeight: '600' as const, overflow: 'hidden' as const };
+const pickOn = { borderColor: DARK, backgroundColor: '#F2F2F2' };
+const chip = { backgroundColor: '#F2F2F2', color: DARK, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, fontSize: 12, fontWeight: '600' as const, overflow: 'hidden' as const };
+
+/** One "where to post" choice. X only is black with the bird; the Civic Vigilance choices are light sky blue mixed with light yellow. */
+function DestCard({ d, on, onPress }: { d: { key: Dest; title: string; sub: string }; on: boolean; onPress: () => void }) {
+  const xOnly = d.key === 'x';
+  const ink = xOnly ? '#fff' : DARK;
+  const inner = (
+    <View style={{ flexDirection: 'row', alignItems: 'center', padding: 14 }}>
+      {d.key !== 'cv' && (
+        <View style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: xOnly ? '#fff' : '#000', alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
+          <Ionicons name="logo-twitter" size={18} color={xOnly ? '#000' : '#fff'} />
+        </View>
+      )}
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontWeight: '800', color: ink, fontSize: 15 }}>{d.title}</Text>
+        <Text style={{ color: xOnly ? '#D0D0D0' : '#4A4A4A', fontSize: 12, marginTop: 2 }}>{d.sub}</Text>
+      </View>
+      <Ionicons name={on ? 'checkmark-circle' : 'ellipse-outline'} size={24} color={ink} />
+    </View>
+  );
+  return (
+    <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ selected: on }}
+      style={{ marginBottom: 8, borderRadius: 14, overflow: 'hidden', borderWidth: 2, borderColor: on ? '#262626' : 'transparent' }}>
+      {xOnly ? <View style={{ backgroundColor: '#000' }}>{inner}</View>
+        : <LinearGradient colors={['#BFE6F8', '#FFF0B3']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>{inner}</LinearGradient>}
+    </Pressable>
+  );
+}

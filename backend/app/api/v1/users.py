@@ -37,6 +37,17 @@ def me(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_
     return _ensure_profile(db, user)
 
 
+@router.get("/me/stats")
+def my_stats(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The numbers shown at the top of the profile."""
+    return dict(db.execute(text("""select
+        (select count(*) from reports where user_id = :u) as reports,
+        (select count(*) from report_reposts where user_id = :u) as reposts,
+        (select count(*) from saved_reports where user_id = :u) as saved,
+        (select count(*) from report_votes v join reports r on r.id = v.report_id where r.user_id = :u and v.value = 1) as upvotes"""),
+        {"u": user.id}).mappings().one())
+
+
 @router.patch("/me")
 def update_me(body: ProfileUpdate, user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
     _ensure_profile(db, user)
