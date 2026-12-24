@@ -107,9 +107,24 @@ export default function ProfileScreen() {
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: async () => { try { await api('/users/me', { method: 'DELETE' }); await supabase.auth.signOut(); } catch (e: any) { Alert.alert('Error', e.message); } } },
     ]);
+  // Two confirmations in a row, so an X account is never disconnected by accident.
+  function askDisconnectX() {
+    const id = xAcct.id;
+    Alert.alert('Disconnect X?', `@${xAcct.handle} will no longer be used to post your reports.`, [
+      { text: 'Keep connected', style: 'cancel' },
+      { text: 'Continue', onPress: () => Alert.alert('Are you sure?', 'This is the final step. You can connect X again later.', [
+        { text: 'No, keep it', style: 'cancel' },
+        { text: 'Yes, disconnect', style: 'destructive', onPress: async () => {
+          try { await api(`/social/accounts/${id}`, { method: 'DELETE' }); setXAcct(null); }
+          catch (e: any) { Alert.alert('X account', e.message); }
+        } },
+      ]) },
+    ]);
+  }
+
   async function toggleX() {
     try {
-      if (xAcct) { await api(`/social/accounts/${xAcct.id}`, { method: 'DELETE' }); setXAcct(null); return; }
+      if (xAcct) { askDisconnectX(); return; }
       if (!(await connectXAccount())) return;
       const a = await api('/social/accounts'); setXAcct(a.find((x: any) => x.provider === 'x') || null);
     } catch (e: any) { Alert.alert('X account', e.message); }
