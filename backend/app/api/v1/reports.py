@@ -89,7 +89,7 @@ LEVEL = "case when {p} >= 6 then 'red' when {p} >= 3 then 'orange' else 'green' 
 PUBLIC_COLS += f",\n  {PRIO} as priority_score"
 FEED_FROM = """from reports r join profiles p on p.id = r.user_id
   left join publishing_preferences pp on pp.report_id = r.id"""
-FEED_WHERE = f"r.status in {PUBLIC_STATUSES} and coalesce(pp.civic_feed, true)"
+FEED_WHERE = f"r.status in {PUBLIC_STATUSES} and coalesce(pp.civic_feed, true) and not r.hidden_by_owner"
 
 
 # What this viewer (:u) has reported or blocked. Blocking never applies to anonymous reports (see safety.py).
@@ -211,20 +211,23 @@ def suggested(lat: float | None = Query(default=None, ge=-90, le=90), lon: float
 
 
 @router.get("/search")
-def search(q: str = Query(min_length=2, max_length=80), limit_: int = Query(30, alias="limit", ge=1, le=50),
-           db: Session = Depends(get_db), user: CurrentUser = Depends(get_current_user)):
-    """Looks for the words in the caption, category, report number, city, district and street."""
+def search(q: str = Query(min_length=2, max_length=80), lat: float | None = Query(default=None, ge=-90, le=90), lon: float | None = Query(default=None, ge=-180, le=180),
+           limit_: int = Query(30, alias="limit", ge=1, le=50), db: Session = Depends(get_db), user: CurrentUser = Depends(get_current_user)):
+    """Finds problems anywhere by words in the caption, category, report number, area, city, district or state.
+    When the phone's location is given, nearer problems come first."""
     term = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     if len(term) < 2:
         return []
+    order = (f"ST_Distance(r.location, ST_SetSRID(ST_MakePoint(:lon,:lat),4326)::geography) / 5000 - least({PRIO}, 12), r.created_at desc"
+             if lat is not None and lon is not None else "priority_score desc, r.created_at desc")
     return list(db.execute(text(f"""select {PUBLIC_COLS} {FEED_FROM} left join report_locations rl on rl.report_id = r.id
         where {FEED_WHERE} and {VIEWER_FILTER} and (
               coalesce(r.edited_caption, r.ai_caption, r.description, '') ilike :p escape '\\'
            or coalesce(r.category, '') ilike :p escape '\\' or r.report_number ilike :p escape '\\'
            or coalesce(rl.city, '') ilike :p escape '\\' or coalesce(rl.district, '') ilike :p escape '\\'
-           or coalesce(rl.ward, '') ilike :p escape '\\')
-        order by priority_score desc, r.created_at desc limit :l"""),
-        {"p": f"%{term}%", "l": limit_, "u": user.id}).mappings().all())
+           or coalesce(rl.ward, '') ilike :p escape '\\' or coalesce(rl.state, '') ilike :p escape '\\')
+        order by {order} limit :l"""),
+        {"p": f"%{term}%", "l": limit_, "u": user.id, "lat": lat, "lon": lon}).mappings().all())
 
 
 @router.get("/reposts")
@@ -236,14 +239,15 @@ def my_reposts(user: CurrentUser = Depends(get_current_user), db: Session = Depe
 
 @router.get("/mine")
 def my_reports(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
-    return list(db.execute(text(f"""select {PUBLIC_COLS}, r.identity_mode, r.ai_status,
+    return list(db.execute(text(f"""select {PUBLIC_COLS}, r.identity_mode, r.ai_status, r.hidden_by_owner,
           (select string_agg(j.channel || ':' || j.status, ',') from social_publish_jobs j where j.report_id = r.id) as publishing,
           (select j.external_url from social_publish_jobs j where j.report_id = r.id and j.channel = 'personal_x' limit 1) as my_x_url,
           (select j.status from social_publish_jobs j where j.report_id = r.id and j.channel = 'personal_x' limit 1) as my_x_status,
           (select q.status from official_publish_requests q where q.report_id = r.id order by q.created_at desc limit 1) as official_status,
           (select j.external_url from social_publish_jobs j where j.report_id = r.id and j.channel = 'official_x' limit 1) as official_url,
           coalesce((select pp.official_x_requested from publishing_preferences pp where pp.report_id = r.id), false) as official_requested,
-          coalesce((select pp.civic_feed from publishing_preferences pp where pp.report_id = r.id), true) as civic_feed_pref
+          coalesce((select pp.civic_feed from publishing_preferences pp where pp.report_id = r.id), true) as civic_feed_pref,
+          exists(select 1 from publishing_preferences pp where pp.report_id = r.id) as post_requested
         from reports r join profiles p on p.id = r.user_id where r.user_id = :u order by r.created_at desc limit 100"""),
         {"u": user.id}).mappings().all())
 
@@ -253,6 +257,75 @@ def saved(user: CurrentUser = Depends(get_current_user), db: Session = Depends(g
     return list(db.execute(text(f"""select {PUBLIC_COLS} from saved_reports s join reports r on r.id = s.report_id
         join profiles p on p.id = r.user_id left join publishing_preferences pp on pp.report_id = r.id
         where s.user_id = :u and {FEED_WHERE} and {VIEWER_FILTER} order by s.created_at desc"""), {"u": user.id}).mappings().all())
+
+
+class IdentityIn(BaseModel):
+    identity_mode: Literal["anonymous", "public"]
+
+
+@router.patch("/{report_id}/identity")
+def change_identity(report_id: str, body: IdentityIn, user: CurrentUser = Depends(active_user), db: Session = Depends(get_db)):
+    """The owner can show their name on a report they posted anonymously, or go back to anonymous."""
+    r = _owned(db, report_id, user)
+    db.execute(text("update reports set identity_mode = :m where id = :i"), {"m": body.identity_mode, "i": r["id"]})
+    db.commit()
+    return {"identity_mode": body.identity_mode}
+
+
+@router.post("/{report_id}/hide")
+def hide_report(report_id: str, user: CurrentUser = Depends(active_user), db: Session = Depends(get_db)):
+    """Takes the report off the feed, map and search. Only its owner still sees it, and can show it again."""
+    r = _owned(db, report_id, user)
+    db.execute(text("update reports set hidden_by_owner = true where id = :i"), {"i": r["id"]})
+    db.commit()
+    return {"hidden": True}
+
+
+@router.post("/{report_id}/unhide")
+def unhide_report(report_id: str, user: CurrentUser = Depends(active_user), db: Session = Depends(get_db)):
+    r = _owned(db, report_id, user)
+    db.execute(text("update reports set hidden_by_owner = false where id = :i"), {"i": r["id"]})
+    db.commit()
+    return {"hidden": False}
+
+
+class AlertIn(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lon: float = Field(ge=-180, le=180)
+    radius_m: int = Field(250, ge=50, le=1000)
+
+
+# POST with a body, not GET with a query string, so the position never appears in web-server access logs.
+@router.post("/alerts", dependencies=[Depends(limit("alerts", 120, 3600))])
+def nearby_alerts(body: AlertIn, db: Session = Depends(get_db), user: CurrentUser = Depends(get_current_user)):
+    lat, lon, radius_m = body.lat, body.lon, body.radius_m
+    """Open problems right where the user is standing (someone else's, not yet answered by this user). Position is not stored."""
+    return list(db.execute(text(f"""select {PUBLIC_COLS},
+          ST_Distance(r.location, ST_SetSRID(ST_MakePoint(:lon,:lat),4326)::geography) as distance_m
+        {FEED_FROM} where {FEED_WHERE} and {VIEWER_FILTER} and r.user_id <> :u and r.status <> 'resolved'
+          and r.created_at > now() - interval '30 days'
+          and ST_DWithin(r.location, ST_SetSRID(ST_MakePoint(:lon,:lat),4326)::geography, :rad)
+          and not exists(select 1 from report_feedback f where f.report_id = r.id and f.user_id = :u)
+        order by distance_m limit 3"""), {"lat": lat, "lon": lon, "rad": radius_m, "u": user.id}).mappings().all())
+
+
+class FeedbackIn(BaseModel):
+    value: Literal["still_there", "solved"]
+
+
+@router.post("/{report_id}/feedback", dependencies=[Depends(limit("feedback", 100, 3600))])
+def give_feedback(report_id: str, body: FeedbackIn, user: CurrentUser = Depends(active_user), db: Session = Depends(get_db)):
+    """\"Is it still a problem?\" Someone standing there says it is still there, or that it was solved."""
+    rid = _visible(db, report_id, user.id)
+    db.execute(text("""insert into report_feedback (report_id, user_id, value) values (:r, :u, :v)
+        on conflict (report_id, user_id) do update set value = :v, created_at = now()"""), {"r": rid, "u": user.id, "v": body.value})
+    db.commit()
+    return _feedback_counts(db, rid)
+
+
+def _feedback_counts(db: Session, rid) -> dict:
+    return dict(db.execute(text("""select count(*) filter (where value = 'solved') as solved, count(*) filter (where value = 'still_there') as still_there
+        from report_feedback where report_id = :r"""), {"r": rid}).mappings().one())
 
 
 class VoteIn(BaseModel):
@@ -316,7 +389,7 @@ def get_report(report_id: str, db: Session = Depends(get_db), user: CurrentUser 
         raise HTTPException(404, "Report not found")
     media = db.execute(text("select media_url as url, media_type as type from report_media where report_id = :r order by created_at"),
                        {"r": row["id"]}).mappings().all()
-    extra: dict = {}
+    extra: dict = {"feedback": _feedback_counts(db, row["id"])}
     if row["is_mine"]:
         extra["publishing"] = list(db.execute(text("""select j.channel, j.status, j.external_url from social_publish_jobs j
             where j.report_id = :r"""), {"r": row["id"]}).mappings().all())

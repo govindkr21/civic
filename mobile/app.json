@@ -54,7 +54,11 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Civic Vigilance uses your location to tag reports and show issues near you."
+          "locationWhenInUsePermission": "Civic Vigilance uses your location to tag reports and show issues near you.",
+          "locationAlwaysAndWhenInUsePermission": "Optional: Civic Vigilance can tell you when a reported civic problem is near you, even when the app is closed. You can turn this off at any time.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": false,
+          "isIosBackgroundLocationEnabled": true
         }
       ],
       [

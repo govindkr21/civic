@@ -45,7 +45,7 @@ Collected, encrypted in transit, deletion available:
 | Data type | Purpose | Optional? |
 |---|---|---|
 | Name, email, user IDs | Account management | No |
-| Precise and approximate location | App functionality | No, for reports |
+| Precise and approximate location (including background, only if the user turns on Nearby problem alerts) | App functionality | Yes for background; required for reports |
 | Photos | App functionality | No, for reports |
 | Other user-generated content (descriptions, comments) | App functionality | Yes |
 | Device or other IDs (push token) | App functionality | Yes |
@@ -58,3 +58,12 @@ Collected, encrypted in transit, deletion available:
 ## Before uploading
 - Check the merged Android manifest: remove any microphone or broad photo/video permission the app does not use.
 - New personal developer accounts must run a closed test before production access; check the current tester count in Play Console.
+
+## Background location (Nearby problem alerts)
+Play Console, App content, Sensitive app permissions, Location permissions. Use these answers:
+- Feature that needs it: "Nearby problem alerts". When the user has turned the feature on, the app tells them when a civic problem reported by someone else is within 250 m of where they are, even if the app is closed, and asks if it is still a problem.
+- Why foreground location is not enough: the alert must reach the person while they walk or travel past the problem, with the app closed.
+- Prominent disclosure: the in-app screen shown from Profile, Nearby problem alerts, before the permission request (text is in mobile/src/screens/ProfileScreen.tsx, function toggleAlerts). It is off by default and the user must tap "I agree, turn on".
+- Video (30 s): open Profile, tap Nearby problem alerts, show the disclosure, tap agree, show the system permission prompt, then show a notification arriving and opening the report.
+- Data: position is sent once per check to answer the question, is not stored, not shared, not used for ads. Say the same in the Data safety form (collected, not shared, optional, processed ephemerally if that option is offered).
+- Permission declared in the manifest: ACCESS_BACKGROUND_LOCATION. No foreground service is used.

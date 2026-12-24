@@ -35,7 +35,7 @@ def _token_request(data: dict) -> dict:
     auth = (settings.x_client_id, settings.x_client_secret) if settings.x_client_secret else None
     r = httpx.post(TOKEN_URL, data={**data, "client_id": settings.x_client_id}, auth=auth, timeout=20)
     if r.status_code != 200:
-        raise PublishError(f"X token error {r.status_code}")
+        raise PublishError(f"X refused the login code (HTTP {r.status_code}): {r.text[:160]}")
     j = r.json()
     j["expires_at"] = datetime.now(timezone.utc) + timedelta(seconds=int(j.get("expires_in", 7200)))
     return j
@@ -52,7 +52,8 @@ def refresh(refresh_token: str) -> dict:
 
 def whoami(access_token: str) -> dict:
     r = httpx.get(f"{API}/users/me", headers={"Authorization": f"Bearer {access_token}"}, timeout=20)
-    r.raise_for_status()
+    if r.status_code >= 400:
+        raise RuntimeError(f"X refused the profile lookup (HTTP {r.status_code}): {r.text[:200]}")
     return r.json()["data"]
 
 

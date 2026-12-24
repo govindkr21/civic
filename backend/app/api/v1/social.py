@@ -2,6 +2,8 @@ import json
 import secrets
 from uuid import UUID
 
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
@@ -47,15 +49,19 @@ def callback(code: str = Query(""), state: str = Query(""), error: str | None = 
     verifier, _, back = (row["code_verifier"] if row else "").partition("|")
     base = back or settings.app_deep_link
     go = lambda path: RedirectResponse(f"{base}{'' if base.endswith('/') else '/'}{path}")  # noqa: E731
-    if error or not row:
-        return go("x-error")
+    # A short, secret-free reason goes back to the app so a failed connection can be understood on the phone.
+    fail = lambda why: go("x-error?why=" + quote(str(why)[:200]))  # noqa: E731
+    if error:
+        return fail(f"X returned: {error}")
+    if not row:
+        return fail("The connection request expired or was already used. Please try again.")
     try:
         tok = x_provider.exchange_code(code, verifier)
         me = x_provider.whoami(tok["access_token"])
     except Exception as e:
         # The reason goes to the server log (never the tokens) so a failed connection can be diagnosed.
         print(f"X connect failed: {type(e).__name__}: {e}", flush=True)
-        return go("x-error")
+        return fail(f"{type(e).__name__}: {e}")
     account = {"u": str(row["user_id"]), "x": me["id"], "h": me.get("username"), "a": tok["access_token"],
                "r": tok.get("refresh_token"), "e": tok["expires_at"].isoformat()}
     if state.startswith("o."):  # only an admin can start this flow

@@ -32,6 +32,19 @@ export default function MyReports({ saved, reposts, embedded }: { saved?: boolea
   const load = useCallback(() => apiSWR(path, (d) => setItems(d)).catch(() => setItems((x) => x || [])), [path]);
   useEffect(() => { load(); }, [load]);
 
+  async function setIdentity(item: any) {
+    const next = item.identity_mode === 'public' ? 'anonymous' : 'public';
+    try { await api(`/reports/${item.report_number}/identity`, { method: 'PATCH', body: JSON.stringify({ identity_mode: next }) }); load(); }
+    catch (e: any) { Alert.alert('Could not change', e.message); }
+  }
+  function toggleHide(item: any) {
+    const hide = !item.hidden_by_owner;
+    const run = async () => { try { await api(`/reports/${item.report_number}/${hide ? 'hide' : 'unhide'}`, { method: 'POST' }); load(); } catch (e: any) { Alert.alert('Could not do that', e.message); } };
+    if (!hide) return run();
+    Alert.alert('Hide this report?', 'It disappears from the feed, the map and search. Only you can still see it, and you can show it again from here.', [
+      { text: 'Cancel', style: 'cancel' }, { text: 'Hide', style: 'destructive', onPress: run }]);
+  }
+
   async function share(item: any, what: 'x' | 'official') {
     setBusyId(item.report_number + what);
     try {
@@ -57,7 +70,7 @@ export default function MyReports({ saved, reposts, embedded }: { saved?: boolea
           renderItem={({ item }) => saved || reposts ? <FeedCard r={item} /> : (
             <View>
               <Pressable onPress={() => go(item.status === 'submitted' || item.status === 'ai_prepared' ? 'aiPreview' : 'details', { reportId: item.report_number })}>
-                <FeedCard r={item} />
+                <FeedCard r={{ ...item, status: item.post_requested && (item.status === 'submitted' || item.status === 'ai_prepared') ? 'verifying' : item.status }} />
               </Pressable>
               <View style={{ paddingHorizontal: 16, paddingBottom: 12 }}>
                 <Text style={{ color: c.muted, fontSize: 12 }}>
@@ -71,8 +84,15 @@ export default function MyReports({ saved, reposts, embedded }: { saved?: boolea
                     ? <Tag label="Civic Vigilance X" value={item.official_url ? 'Posted' : OFFICIAL[item.official_status] || 'Requested · waiting for review'} tone={item.official_url ? 'ok' : item.official_status === 'rejected' ? 'bad' : 'wait'} url={item.official_url} />
                     : null}
                 </View>
-                {LIVE.includes(item.status) && (
+                {item.hidden_by_owner && <Text style={{ color: c.amber, fontWeight: '700', fontSize: 12, marginTop: 6 }}>Hidden · only you can see this report</Text>}
+                {(LIVE.includes(item.status) || item.hidden_by_owner) && (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 }}>
+                    <Pressable onPress={() => setIdentity(item)} style={act}><Text style={actTxt}>{item.identity_mode === 'public' ? 'Make anonymous' : 'Show my name'}</Text></Pressable>
+                    <Pressable onPress={() => toggleHide(item)} style={act}><Text style={actTxt}>{item.hidden_by_owner ? 'Show on feed' : 'Hide report'}</Text></Pressable>
+                  </View>
+                )}
+                {LIVE.includes(item.status) && !item.hidden_by_owner && (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 4 }}>
                     {item.identity_mode === 'public' && (
                       <Pressable onPress={() => postOnX(item).catch(() => Alert.alert('X', 'Could not open X on this phone.'))} style={act}><Text style={actTxt}>Post on X</Text></Pressable>
                     )}

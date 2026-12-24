@@ -4,12 +4,11 @@ import { supabase } from './supabase';
 
 WebBrowser.maybeCompleteAuthSession();
 
-/** Sign-in through Supabase with Google or X. Each provider needs its one-time setup in the Supabase dashboard. */
+/** Google sign-in through Supabase (one-time setup in the Supabase dashboard). */
 export const signInWithGoogle = () => signInWith('google');
-export const signInWithX = () => signInWith('x');
 
-async function signInWith(provider: 'google' | 'x'): Promise<void> {
-  const name = provider === 'x' ? 'X' : 'Google';
+async function signInWith(provider: 'google'): Promise<void> {
+  const name = 'Google';
   const redirectTo = Linking.createURL('auth-callback');
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider,

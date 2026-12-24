@@ -15,7 +15,7 @@ export const SEV: Record<string, { label: string; fg: string; bg: string }> = {
 };
 export const STATUS_LABEL: Record<string, string> = {
   submitted: 'Submitted · AI processing', ai_prepared: 'AI prepared · awaiting your confirmation', flagged_for_review: 'Under moderator review',
-  published: 'Published', verified: 'Verified Report', action_in_progress: 'Action in progress', resolved: 'Resolved', rejected: 'Not published', ai_failed: 'AI unavailable',
+  verifying: 'Verifying · goes live after the AI check', published: 'Published', verified: 'Verified Report', action_in_progress: 'Action in progress', resolved: 'Resolved', rejected: 'Not published', ai_failed: 'AI unavailable',
 };
 
 export function ago(iso: string) {

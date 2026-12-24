@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import text
@@ -12,14 +13,25 @@ from app.social.base import PublishError, UncertainPublish
 MAX_ATTEMPTS = 5
 
 
+def enqueue_job(db: Session, report_id, channel: str, user_id, request_id, text_: str) -> str:
+    job = db.execute(text("""insert into social_publish_jobs (report_id, channel, user_id, request_id, text)
+        values (:r,:c,:u,:q,:t) on conflict (report_id, channel) do update set text = excluded.text,
+          status = case when social_publish_jobs.status in ('failed','cancelled') then 'pending' else social_publish_jobs.status end,
+          attempts = case when social_publish_jobs.status in ('failed','cancelled') then 0 else social_publish_jobs.attempts end
+        returning id"""), {"r": report_id, "c": channel, "u": user_id, "q": request_id, "t": text_}).scalar()
+    db.execute(text("insert into outbox_events (event_type, aggregate_id, payload) values ('publish.job', :a, cast(:p as jsonb))"),
+               {"a": job, "p": json.dumps({"job_id": str(job)})})
+    return str(job)
+
+
 def compose_text(db: Session, report_id: str, official: bool) -> str:
     r = db.execute(text("""select report_number, coalesce(edited_caption, ai_caption, description, 'Civic issue reported') cap
                            from reports where id = :i"""), {"i": report_id}).mappings().one()
     mentions = " ".join(auth_svc.tags_for(auth_svc.discover(db, report_id)))  # verified registry handles only
     tags = " ".join(x for x in ("#CivicVigilance", mentions) if x)
-    link = f"\n{settings.public_base_url}/r/{r['report_number']}"
-    budget = 280 - 23 - 2 - len(tags) - 1  # a link counts as 23 characters on X; 2 for the line break; 1 for the space
-    return r["cap"][:max(budget, 40)].rstrip() + " " + tags + link
+    # No web link in the post: X charges far more for a post that contains a link, and the hashtag is enough.
+    budget = 280 - len(tags) - 1  # 1 for the space
+    return r["cap"][:max(budget, 40)].rstrip() + " " + tags
 
 
 

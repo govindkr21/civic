@@ -37,7 +37,7 @@ export default function AIPreview({ reportId }: { reportId: string }) {
           <ActivityIndicator size="large" color={DARK} />
           <Text style={{ marginTop: 16, fontWeight: '700' }}>AI is preparing your report…</Text>
           <Text style={{ color: c.muted, marginTop: 6, textAlign: 'center' }}>
-            {waited > 2 ? 'You do not have to wait. Your report is saved: post it now and the AI caption will not hold you up.' : 'Your report is saved. You can leave this screen and come back from My Reports.'}
+            {waited > 2 ? 'You do not have to wait. Your report is saved. If you post now, it still goes live only after the AI check passes.' : 'Your report is saved. You can leave this screen and come back from My Reports.'}
           </Text>
           {waited > 2 && <PrimaryButton label="Post now, without waiting for AI" onPress={() => go('publish', { reportId, caption: '' }, true)} />}
         </View>

@@ -15,6 +15,7 @@ import AuthScreen from './src/screens/AuthScreen';
 import SetupProfile from './src/screens/SetupProfile';
 import { TabBar, TABS } from './src/components/TabBar';
 import { Slide } from './src/components/Slide';
+import { NearbyAlert } from './src/components/NearbyAlert';
 import * as ExpoNotifications from 'expo-notifications';
 import { api } from './src/api';
 import { Nav, NavCtx } from './src/nav';
@@ -86,7 +87,7 @@ function Shell() {
       <TabBar active={tab} onChange={(k) => (k === 'report' ? nav.go('report') : nav.tab(k))} />
     </>
   );
-  return <NavCtx.Provider value={nav}><View style={{ flex: 1 }}>{body}</View></NavCtx.Provider>;
+  return <NavCtx.Provider value={nav}><View style={{ flex: 1 }}>{body}<NearbyAlert /></View></NavCtx.Provider>;
 }
 
 function renderScreen(sc: Screen) {

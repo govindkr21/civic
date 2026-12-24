@@ -4,7 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.ai.provider import fetch_images, get_provider
-from app.services import notification_service as notify
+from app.services import notification_service as notify, verification
 
 SEV_PRIORITY = {"critical": "critical", "high": "high", "medium": "normal", "low": "low"}
 
@@ -44,5 +44,7 @@ def run_ai_for_report(db: Session, report_id: str) -> None:
         {"rev": review, "cap": out.get("caption") or None, "cat": out.get("category"), "dup": dup, "i": report_id})
     db.execute(text("insert into report_updates (report_id, kind, message) values (:r, 'ai_prepared', :m)"),
                {"r": report_id, "m": "AI screening complete" + (" · flagged for review" if review else "")})
-    notify.create(db, rep["user_id"], "ai_ready", "Your report is ready to review",
-                  "AI has prepared a caption and category. Review and choose how to publish.", report_id)
+    # If the owner already pressed Post, this is the moment their report is checked and goes live, is held, or is refused.
+    if verification.finalize(db, report_id) is None:
+        notify.create(db, rep["user_id"], "ai_ready", "Your report is ready to review",
+                      "AI has prepared a caption and category. Review and choose how to publish.", report_id)

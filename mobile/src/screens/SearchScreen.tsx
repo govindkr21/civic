@@ -14,11 +14,12 @@ export default function SearchScreen() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const seq = useRef(0);
+  const pos = useRef<{ lat: number; lon: number } | null>(null);
 
   useEffect(() => {
     (async () => {
       let path = '/reports/suggested?limit=20';
-      try { const p = await quickPosition(); path += `&lat=${p.lat.toFixed(3)}&lon=${p.lon.toFixed(3)}`; } catch { /* no location: suggest from everywhere */ }
+      try { const p = await quickPosition(); pos.current = p; path += `&lat=${p.lat.toFixed(3)}&lon=${p.lon.toFixed(3)}`; } catch { /* no location: suggest from everywhere */ }
       apiSWR(path, (d) => setSuggested(d)).catch(() => setSuggested((x) => x || []));
     })();
   }, []);
@@ -29,7 +30,8 @@ export default function SearchScreen() {
     if (term.length < 2) { setResults(null); setBusy(false); setErr(''); return; }
     setBusy(true);
     const t = setTimeout(() => {
-      api(`/reports/search?q=${encodeURIComponent(term)}`)
+      const near = pos.current ? `&lat=${pos.current.lat.toFixed(3)}&lon=${pos.current.lon.toFixed(3)}` : '';
+      api(`/reports/search?q=${encodeURIComponent(term)}${near}`)
         .then((d) => { if (mine === seq.current) { setResults(d); setErr(''); } })
         .catch((e) => { if (mine === seq.current) setErr(e.message || 'Search failed'); })
         .finally(() => { if (mine === seq.current) setBusy(false); });

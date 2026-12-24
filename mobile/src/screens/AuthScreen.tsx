@@ -3,7 +3,7 @@ import { Alert, Animated, Dimensions, Easing, Keyboard, Pressable, ScrollView, S
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { supabase } from '../supabase';
-import { signInWithGoogle, signInWithX } from '../auth';
+import { signInWithGoogle } from '../auth';
 import { publicApi } from '../api';
 import { Logo } from '../components/Logo';
 import { c } from '../theme';
@@ -126,12 +126,6 @@ export default function AuthScreen() {
     finally { setBusy(false); }
   }
 
-  async function xLogin() {
-    try { setBusy(true); await signInWithX(); }
-    catch (e: any) { Alert.alert('X sign-in', e.message); }
-    finally { setBusy(false); }
-  }
-
   return (
     <View style={{ flex: 1 }}>
       <LinearGradient colors={[c.sky, '#B5E0F2', '#E3F4FC']} style={StyleSheet.absoluteFill} />
@@ -178,9 +172,6 @@ export default function AuthScreen() {
           <View style={s.or}><View style={s.line} /><Text style={{ color: '#9CA3AF', marginHorizontal: 10 }}>or</Text><View style={s.line} /></View>
           <Pressable onPress={google} disabled={busy} style={s.google}>
             <Ionicons name="logo-google" size={20} color="#DB4437" /><Text style={s.googleTxt}>Continue with Google</Text>
-          </Pressable>
-          <Pressable onPress={xLogin} disabled={busy} style={[s.google, { marginTop: 10 }]}>
-            <Ionicons name="logo-twitter" size={20} color="#111827" /><Text style={s.googleTxt}>Continue with X</Text>
           </Pressable>
           <Text style={s.small}>By continuing you confirm you are 18 or over and agree to the{' '}
             <Text style={s.link} onPress={() => openPage('terms')}>Terms of Use</Text> and{' '}

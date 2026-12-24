@@ -97,6 +97,9 @@ export default function ReportDetails({ reportId }: { reportId: string }) {
           </View>
         )}
         <Engage r={r} />
+        {(r.feedback?.solved > 0 || r.feedback?.still_there > 0) && (
+          <Text style={{ color: c.muted, fontSize: 13, marginBottom: 4 }}>People who were there: {r.feedback.still_there} say it is still a problem · {r.feedback.solved} say it is solved</Text>
+        )}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginVertical: 10 }}>
           <Action icon={saved ? 'bookmark' : 'bookmark-outline'} label={saved ? 'Saved' : 'Save'} on={saved} onPress={toggleSave} />
           <Action icon="share-social-outline" label="Share" onPress={() => Share.share({ message: `${r.caption}\n${base}/r/${r.report_number}` })} />

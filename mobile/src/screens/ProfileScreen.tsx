@@ -8,6 +8,7 @@ import { c } from '../theme';
 import { connectXAccount } from '../x';
 import { useNav } from '../nav';
 import { openPage } from '../web';
+import { isAlertsOn, turnAlertsOff, turnAlertsOn } from '../backgroundAlerts';
 
 function Row({ icon, title, sub, right, onPress, first, danger }: { icon: any; title: string; sub?: string; right?: any; onPress?: () => void; first?: boolean; danger?: boolean }) {
   return (
@@ -55,6 +56,8 @@ export default function ProfileScreen() {
   const { go } = useNav();
   const [xAcct, setXAcct] = useState<any>(null);
   const [editing, setEditing] = useState(false);
+  const [alertsOn, setAlertsOn] = useState(false);
+  useEffect(() => { isAlertsOn().then(setAlertsOn); }, []);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [saving, setSaving] = useState(false);
@@ -85,6 +88,19 @@ export default function ProfileScreen() {
     api('/users/me/stats').then(setStats).catch(() => {});
     api('/social/accounts').then((a) => setXAcct(a.find((x: any) => x.provider === 'x') || null)).catch(() => {});
   }, []);
+
+  function toggleAlerts() {
+    if (alertsOn) { turnAlertsOff().then(() => setAlertsOn(false)); return; }
+    Alert.alert('Nearby problem alerts',
+      'If you turn this on, Civic Vigilance checks your location in the background, also when the app is closed, only after you have moved a few hundred metres.\n\n' +
+      'Each time, your position is sent once to our server only to ask: is a reported civic problem within 250 metres? If yes, you get a notification and can tell us whether it is still a problem. Your position is not stored, shared or used for ads or anything else.\n\n' +
+      'It is off unless you allow it. You can turn it off here at any time, or change the permission in your phone settings. Android will ask you to choose "Allow all the time".',
+      [{ text: 'Not now', style: 'cancel' },
+       { text: 'I agree, turn on', onPress: async () => {
+          const why = await turnAlertsOn();
+          if (why) { Alert.alert('Could not turn on', why); setAlertsOn(await isAlertsOn()); } else setAlertsOn(true);
+        } }]);
+  }
 
   const confirmDelete = () =>
     Alert.alert('Delete account', 'This permanently deletes your account, reports and connected accounts.', [
@@ -159,8 +175,11 @@ export default function ProfileScreen() {
           right={<Switch value={me?.notify_official ?? true} disabled={!me} onValueChange={(v) => setPref('notify_official', v)} trackColor={{ true: DARK }} />} />
       </Card>
       <Card title="Privacy and help">
-        <Row icon="location-outline" title="Location permission" sub="While using the app only · no background tracking" onPress={() => Linking.openSettings()} />
-        <Row icon="shield-checkmark-outline" title="Photo privacy" sub="Hidden camera data is removed from public photos" />
+        <Row icon="location-outline" title="Location permission" sub="Used to tag reports and show problems near you" onPress={() => Linking.openSettings()} />
+        <Row icon="notifications-circle-outline" title="Nearby problem alerts" sub={alertsOn ? 'On · tap to turn off' : 'Off · get alerted when a reported problem is near you'}
+          onPress={toggleAlerts} right={<Switch value={alertsOn} onValueChange={toggleAlerts} />} />
+        <Row icon="shield-checkmark-outline" title="Photo privacy" sub="How your photos and location are protected"
+          onPress={() => Alert.alert('Photo privacy', 'Before a photo is shown publicly, the hidden camera data inside it (such as exact GPS, phone model and time) is removed.\n\nOther people see only an approximate location, about 110 metres. Anonymous reports show a random alias instead of your name.\n\nYou can hide any report of yours at any time from My reports.')} />
         <Row icon="ban-outline" title="Blocked users" sub="People whose posts you have hidden" onPress={() => go('blocked')} />
         <Row icon="help-circle-outline" title="Help and support" onPress={() => openPage('help')} />
         <Row icon="document-text-outline" title="Terms of use" onPress={() => openPage('terms')} />

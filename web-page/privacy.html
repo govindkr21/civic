@@ -20,15 +20,30 @@
 <h2>What we collect and why</h2>
 <table>
 <tr><th>Data</th><th>Why</th></tr>
-<tr><td>Name, username, email, password (stored only as a hash by our sign-in provider). With Google or X sign-in: name, email and your X handle.</td><td>To create and secure your account.</td></tr>
+<tr><td>Name, username, email, password (stored only as a hash by our sign-in provider). With Google sign-in: name and email.</td><td>To create and secure your account.</td></tr>
 <tr><td>Photos, description, precise location and time of capture, comments.</td><td>To publish your report, place it on the map and moderate it.</td></tr>
 <tr><td>Your votes, reposts, comments and saved reports.</td><td>To rank problems by priority, show counts on reports and show you your own activity.</td></tr>
+<tr><td>Your location while the app is closed, <b>only if you turn on “Nearby problem alerts”</b> (off by default; see below).</td><td>To tell you when a reported civic problem is near you and ask whether it is still a problem. Not stored.</td></tr>
+<tr><td>Your answers to “Is it still a problem?”.</td><td>To show others whether a problem is still there and to help get it fixed.</td></tr>
 <tr><td>Push notification token, if you allow notifications.</td><td>To tell you about your reports.</td></tr>
 <tr><td>X handle and access tokens (encrypted), if you connect X.</td><td>To post to your X account when you ask.</td></tr>
 <tr><td>IP address and request logs.</td><td>Security, rate limiting and fault finding.</td></tr>
 </table>
-<p>We process this data with your consent, given when you sign up and when you allow a permission, and where the law requires it. You can withdraw a permission in your phone settings, or withdraw consent altogether by deleting your account. Location is read only while you are using the app. We remove hidden camera data (EXIF) from photos.</p>
+<p>We process this data with your consent, given when you sign up and when you allow a permission, and where the law requires it. You can withdraw a permission in your phone settings, or withdraw consent altogether by deleting your account. Location is read when you create a report and while you use the app to show problems near you. Background location is read only if you turn on Nearby problem alerts. We remove hidden camera data (EXIF) from photos.</p>
 <p>This website sets no cookies and uses no analytics or advertising trackers. It remembers in your browser session that the opening animation has played.</p>
+
+<h2>Nearby problem alerts (optional background location)</h2>
+<p>This feature is <b>off unless you turn it on</b> in Profile, after a screen that explains it and asks for your agreement. Your phone will also ask you to allow location “all the time” and to allow notifications.</p>
+<ul>
+<li><b>What happens.</b> After you move a few hundred metres, your phone may wake the app, even when it is closed. The app sends your position once to our server with one question: is a reported civic problem within 250 metres? If yes, you get a notification and can answer whether it is still a problem. The app asks at most once every five minutes.</li>
+<li><b>Only for this purpose.</b> We use this position only to answer that question, for the public good of getting civic problems noticed and fixed. We do not use it for advertising, profiling, tracking your movements, selling or sharing with anyone, or any other purpose.</li>
+<li><b>Not stored.</b> We do not save your position, build a location history, or write it to our request logs. The server forgets it as soon as the answer is sent.</li>
+<li><b>Your control.</b> Turn it off any time in Profile, or withdraw the permission in your phone settings. Withdrawing is as easy as giving consent and does not affect any other part of the app. Logging out or deleting your account also stops it.</li>
+<li><b>Battery.</b> It relies on the phone's own movement detection and does not run a constant tracker.</li>
+</ul>
+
+<h2>Purposes and your consent (DPDP Act)</h2>
+<p>We collect only the personal data needed for the purposes listed above, and we use it only for those purposes. We take your consent in clear words, separately for each optional thing (camera, photos, location, background location, notifications, publishing to X). You can withdraw any consent at any time; this will not affect what was lawfully done before. We do not track you across other apps or websites, and we do not use your data to train advertising or sell it.</p>
 
 <h2>What others can see</h2>
 <p>Published reports show the photo, text and an approximate location (about 110 m). Anonymous reports show a random alias instead of your name. Our moderators can still see which account sent them and the exact location. Do not photograph faces, number plates or private property unless it is necessary to show the problem.</p>
@@ -51,14 +66,14 @@
 </ul>
 
 <h2>Your rights</h2>
-<p>You may ask for a summary of your personal data, ask us to correct, complete or erase it, withdraw consent, nominate a person to act for you in case of death or incapacity, and complain to us. Write to <a data-cfg="supportEmail"></a> or use the <a href="grievance.html">grievance page</a>. If you are not satisfied with our reply, you may approach the Data Protection Board of India once it is able to receive complaints.</p>
+<p>You may ask for a summary of your personal data, ask us to correct, complete or erase it, withdraw consent, nominate a person to act for you in case of death or incapacity, and complain to us. Write to <a data-cfg="supportEmail"></a> or to our Grievance Officer, <span data-cfg="grievanceOfficerName"></span> (<a data-cfg="grievanceOfficerEmail"></a>), or use the <a href="grievance.html">grievance page</a>. We acknowledge within 24 hours and resolve within 7 days. If you are not satisfied with our reply, you may approach the Data Protection Board of India once it is able to receive complaints.</p>
 <p>You can delete your account in the app or on the <a href="delete-account.html">account deletion page</a>.</p>
 
 <h2>Security</h2>
 <p>We use encrypted connections, access controls and encrypted storage of X tokens. No system is perfectly secure. If a personal data breach happens, we will inform you and the authorities as the law requires.</p>
 
 <h2>Children</h2>
-<p>Civic Vigilance is only for people aged 18 or over. We do not knowingly collect data from children. Tell us if a child has registered and we will delete the account.</p>
+<p>Civic Vigilance is only for people aged 18 or over. We do not knowingly collect data from children, track them, or send them targeted material. Tell us if a child has registered and we will delete the account.</p>
 
 <h2>Changes</h2>
 <p>We will post changes here and, for important ones, tell you in the app.</p>

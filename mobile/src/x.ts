@@ -9,8 +9,9 @@ export async function connectXAccount(): Promise<boolean> {
   const { url } = await api(`/social/x/connect?return_to=${encodeURIComponent(back)}`);
   const res = await WebBrowser.openAuthSessionAsync(url, back);
   if (res.type !== 'success') return false;
+  const why = res.url.match(/[?&]why=([^&#]+)/)?.[1];
   const claim = res.url.match(/[?&]claim=([^&#]+)/)?.[1];
-  if (!claim) throw new Error('X did not complete the connection. Please try again.');
+  if (!claim) throw new Error(why ? `X could not be connected.\n\n${decodeURIComponent(why)}` : 'X did not complete the connection. Please try again.');
   // The server saves the account only for the signed-in user who started the connection.
   await api('/social/x/confirm', { method: 'POST', body: JSON.stringify({ claim: decodeURIComponent(claim) }) });
   return true;
@@ -18,7 +19,6 @@ export async function connectXAccount(): Promise<boolean> {
 
 /** Opens X with the post already written; the user only taps "Post". Needs no X API access at all. */
 export function postOnX(r: { caption?: string; report_number: string }) {
-  const base = (process.env.EXPO_PUBLIC_API_URL || '').replace('/api/v1', '');
   const text = `${String(r.caption || 'Civic issue reported').slice(0, 200)} #CivicVigilance`;
-  return Linking.openURL(`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(`${base}/r/${r.report_number}`)}`);
+  return Linking.openURL(`https://x.com/intent/post?text=${encodeURIComponent(text)}`);
 }

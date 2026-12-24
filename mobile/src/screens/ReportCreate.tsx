@@ -8,6 +8,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api, uploadImage } from '../api';
 import { useNav } from '../nav';
 import { connectXAccount } from '../x';
+import { postOutcome } from '../postStatus';
 import { c } from '../theme';
 
 const DARK = '#262626';   // the report flow is kept plain black and grey
@@ -188,24 +189,20 @@ export default function ReportCreate() {
         if (!accounts.some((x: any) => x.provider === 'x') && !(await connectXAccount())) throw new Error('Connect your X account to post on X.');
       }
       const id = await ensureReport();
-      if (!aiDone) await waitForAi(id, 45);
+      if (!aiDone) await waitForAi(id, 12);   // usually enough for a verdict; if not, it is verified in the background
       const body = { identity_mode: ident, civic_feed: dest !== 'x', personal_x: wantsX, official_x_requested: false, caption: caption.trim() || null };
       const r = await api(`/reports/${id}/publishing-preferences`, { method: 'POST', body: JSON.stringify(body) });
       await AsyncStorage.removeItem(DRAFT_KEY).catch(() => {});
-      const held = r.status === 'flagged_for_review';
-      Alert.alert(
-        held ? 'Submitted for review' : 'Posted!',
-        (held ? 'A moderator will review it before it appears on the feed.\n\n' : 'Your report is live.\n\n') +
-          'Want Civic Vigilance to review this and post it from its own official X account too?',
-        [
-          { text: 'Leave as it is', style: 'cancel', onPress: () => (tab('profile'), go('myReports')) },
-          { text: 'Request official post', onPress: async () => {
-            try { await api(`/reports/${id}/publishing-preferences`, { method: 'POST', body: JSON.stringify({ ...body, official_x_requested: true }) });
-              Alert.alert('Requested', 'Civic Vigilance will review it. You can follow the status in My Reports.'); }
-            catch (e: any) { Alert.alert('Could not request', e.message); }
-            (tab('profile'), go('myReports')); } },
-        ],
-      );
+      const out = postOutcome(r.status);
+      if (out.refused) { Alert.alert(out.title, out.body, [{ text: 'OK', onPress: () => (tab('profile'), go('myReports')) }]); return; }
+      Alert.alert(out.title, `${out.body}\n\nWant Civic Vigilance to review this and post it from its own official X account too?`, [
+        { text: 'Leave as it is', style: 'cancel', onPress: () => (tab('profile'), go('myReports')) },
+        { text: 'Request official post', onPress: async () => {
+          try { await api(`/reports/${id}/publishing-preferences`, { method: 'POST', body: JSON.stringify({ ...body, official_x_requested: true }) });
+            Alert.alert('Requested', 'Civic Vigilance will review it. You can follow the status in My Reports.'); }
+          catch (e: any) { Alert.alert('Could not request', e.message); }
+          (tab('profile'), go('myReports')); } },
+      ]);
     } catch (e: any) { Alert.alert('Could not post', e.message); }
     finally { setPosting(false); }
   }

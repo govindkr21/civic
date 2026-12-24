@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { connectXAccount } from '../x';
+import { postOutcome } from '../postStatus';
 import { api } from '../api';
 import { useNav } from '../nav';
 import { c } from '../theme';
@@ -33,11 +34,8 @@ export default function PublishScreen({ reportId, caption }: { reportId: string;
         method: 'POST',
         body: JSON.stringify({ identity_mode: identity, civic_feed: true, personal_x: personalX, official_x_requested: official, caption: caption || null }),
       });
-      Alert.alert(
-        r.status === 'flagged_for_review' ? 'Submitted for review' : 'Published',
-        r.status === 'flagged_for_review' ? 'A moderator will review your report before it appears publicly.' : 'Your report is live on the Civic Vigilance feed.',
-        [{ text: 'OK', onPress: () => (tab('profile'), go('myReports')) }],
-      );
+      const out = postOutcome(r.status);
+      Alert.alert(out.title, out.body, [{ text: 'OK', onPress: () => (tab('profile'), go('myReports')) }]);
     } catch (e: any) { Alert.alert('Could not save', e.message); } finally { setBusy(false); }
   }
 

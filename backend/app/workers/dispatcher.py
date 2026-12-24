@@ -7,7 +7,7 @@ from sqlalchemy import text
 
 from app.ai.pipeline import run_ai_for_report
 from app.core.db import SessionLocal
-from app.services import account_service, publishing_service
+from app.services import account_service, publishing_service, verification
 
 log = logging.getLogger("worker")
 MAX_EVENT_ATTEMPTS = 5
@@ -47,6 +47,7 @@ def run_once() -> int:
                        {"s": "dead" if final else "pending", "d": delay, "i": ev["id"]})
             if ev["event_type"] == "report.submitted" and final:
                 db.execute(text("update reports set ai_status='failed', status='ai_failed' where id=:i"), {"i": ev["aggregate_id"]})
+                verification.finalize(db, ev["aggregate_id"])   # AI unavailable: a moderator checks it, it is never published unchecked
         db.commit()
         return 1
 
