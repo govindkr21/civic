@@ -184,7 +184,7 @@ export default function ReportCreate() {
   }
 
   async function post() {
-    if (!photos.length || !aiDone) return;   // Post unlocks only after Generate has let the AI check the photo
+    if (!photos.length || !canPost) return;   // Post unlocks after Generate, or once you write your own caption (the AI still checks after posting)
     setPosting(true);
     try {
       const wantsX = dest !== 'cv';
@@ -212,6 +212,7 @@ export default function ReportCreate() {
   }
 
   const locked = !!reportId;
+  const canPost = aiDone || !!caption.trim();
   return (
     <View style={{ flex: 1, backgroundColor: '#fff' }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', padding: 14, paddingTop: 36, borderBottomWidth: 1, borderBottomColor: c.line }}>
@@ -294,10 +295,11 @@ export default function ReportCreate() {
 
         <Text style={lbl}>Where do you want to post?</Text>
         {DESTS.map((d) => <DestCard key={d.key} d={d} on={dest === d.key} onPress={() => setDest(d.key)} />)}
-        <Pressable onPress={post} disabled={posting || !photos.length || !aiDone} style={[gen, { marginTop: 14, backgroundColor: DARK }, (posting || !photos.length || !aiDone) && { opacity: 0.5 }]}>
+        <Pressable onPress={post} disabled={posting || !photos.length || !canPost} style={[gen, { marginTop: 14, backgroundColor: DARK }, (posting || !photos.length || !canPost) && { opacity: 0.5 }]}>
           <Text style={{ color: '#fff', fontWeight: '800', fontSize: 16 }}>{posting ? 'Posting…' : civic === 'no' ? 'Post for admin review' : 'Post'}</Text>
         </Pressable>
-        {!aiDone && !!photos.length && <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center', marginTop: 8 }}>Tap “Generate caption & tag authorities” first. The AI checks your photo (about 5 seconds), then you can post.</Text>}
+        {!aiDone && !!photos.length && !canPost && <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center', marginTop: 8 }}>Tap “Generate caption & tag authorities” (about 5 seconds), or write your own caption, then you can post.</Text>}
+        {!aiDone && !!photos.length && canPost && <Text style={{ color: c.muted, fontSize: 12, textAlign: 'center', marginTop: 8 }}>With your own caption, the AI checks the photo right after you post. If it is not a civic problem, it goes to an admin first and not to the feed or X.</Text>}
       </ScrollView>
     </View>
   );

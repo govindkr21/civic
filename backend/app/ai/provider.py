@@ -115,17 +115,25 @@ class GeminiProvider:
         import time
         gen = {"responseMimeType": "application/json", "maxOutputTokens": 700, "temperature": 0.1,
                "thinkingConfig": {"thinkingLevel": "minimal"}}  # no long "thinking" pause: about twice as fast
-        for attempt in range(4):  # free tier is rate limited / busy: back off on 429 and 503
+        # If the configured model name is wrong or retired (404), fall back to a known working one.
+        models = [settings.gemini_model] + [m for m in ("gemini-3.5-flash-lite", "gemini-3.5-flash") if m != settings.gemini_model]
+        mi = 0
+        attempt = 0
+        while True:  # free tier is rate limited / busy: back off on 429 and 503
             r = _http.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{settings.gemini_model}:generateContent",
+                f"https://generativelanguage.googleapis.com/v1beta/models/{models[mi]}:generateContent",
                 headers={"x-goog-api-key": settings.gemini_api_key},
                 json={"system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
                       "contents": [{"role": "user", "parts": parts}], "generationConfig": gen})
+            if r.status_code == 404 and mi < len(models) - 1:
+                mi += 1
+                continue
             if r.status_code == 400 and "thinkingConfig" in gen:  # a model that does not accept the setting
                 gen.pop("thinkingConfig")
                 continue
             if r.status_code in (429, 503) and attempt < 3:
-                time.sleep(2 * (attempt + 1))
+                attempt += 1
+                time.sleep(2 * attempt)
                 continue
             break
         r.raise_for_status()
